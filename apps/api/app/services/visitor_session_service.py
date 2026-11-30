@@ -4,8 +4,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-print(datetime.now(UTC))
-
 from app.db.repositories.visitor_session_repository import (
     VisitorSession,
     VisitorSessionRepository,

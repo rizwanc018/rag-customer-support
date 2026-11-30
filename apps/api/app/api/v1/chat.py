@@ -6,12 +6,19 @@ from app.db.repositories.visitor_session_repository import VisitorSession
 from app.dependencies import (
     get_conversation_service,
     get_current_visitor_session,
+    get_message_service,
     get_visitor_session_service,
 )
+from app.exceptions import (
+    ConversationNotAcceptingMessagesError,
+    ConversationNotFoundError,
+)
 from app.schema.chat import CreateSessionResponse
+from app.schema.message import CreateMessageRequest, MessageResponse
 from app.services.conversation_service import ConversationService
+from app.services.message_service import MessageService
 from app.services.visitor_session_service import VisitorSessionService
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
@@ -73,3 +80,56 @@ async def get_conversation(
         )
 
     return conversation
+
+
+@router.post(
+    "/conversations/{conversation_id}/messages",
+    response_model=MessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_message(
+    conversation_id: UUID,
+    payload: CreateMessageRequest,
+    current_visitor: Annotated[VisitorSession, Depends(get_current_visitor_session)],
+    service: Annotated[MessageService, Depends(get_message_service)],
+):
+    try:
+        message = await service.create_customer_message(
+            conversation_id=conversation_id,
+            visitor_session_id=current_visitor.id,
+            content=payload.content,
+        )
+        return message
+
+    except ConversationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except ConversationNotAcceptingMessagesError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+
+
+@router.get(
+    "/conversations/{conversation_id}/messages", response_model=list[MessageResponse]
+)
+async def get_messages(
+    conversation_id: UUID,
+    current_visitor: Annotated[VisitorSession, Depends(get_current_visitor_session)],
+    service: Annotated[MessageService, Depends(get_message_service)],
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+):
+    try:
+        return await service.get_conversation_messages(
+            conversation_id=conversation_id,
+            visitor_session_id=current_visitor.id,
+            limit=limit,
+            offset=offset,
+        )
+
+    except ConversationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
