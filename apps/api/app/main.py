@@ -1,11 +1,11 @@
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.chat import router as chat_router
 from app.db.supabase import create_supabase_client
-from app.dependencies import get_supabase
-from supabase import AsyncClient
+from app.dependencies import SupabaseDep
 
 
 @asynccontextmanager
@@ -44,10 +44,13 @@ async def health_check():
 
 @app.get("/health/ready")
 async def readiness_check(
-    supabase: AsyncClient = Depends(get_supabase),
+    supabase: SupabaseDep,
 ):
     try:
         await supabase.table("visitor_sessions").select("id").limit(1).execute()
         return {"status": "ready", "database": "connected"}
     except Exception:
         raise HTTPException(status_code=503, detail="Database unavailable")
+
+
+app.include_router(chat_router, prefix="/api/v1")
