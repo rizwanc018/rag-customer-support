@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.chat import router as chat_router
 from app.db.supabase import create_supabase_client
-from app.dependencies import SupabaseDep
+from app.dependencies import get_supabase
+from supabase import AsyncClient
 
 
 @asynccontextmanager
@@ -44,7 +46,7 @@ async def health_check():
 
 @app.get("/health/ready")
 async def readiness_check(
-    supabase: SupabaseDep,
+    supabase: Annotated[AsyncClient, Depends(get_supabase)],
 ):
     try:
         await supabase.table("visitor_sessions").select("id").limit(1).execute()
