@@ -1,0 +1,87 @@
+from collections.abc import Mapping, Sequence
+
+import numpy as np
+from app.ingestion.embedding_service import EMBEDDING_DIMENSION
+
+FILTER_COLUMNS = {
+    "source_type": "source_type",
+    "category": "category",
+    "gender": "attributes.gender",
+    "color": "attributes.color",
+    "fabric": "attributes.fabric",
+    "material": "attributes.material",
+}
+
+
+def build_metadata_filter(
+    filters: Mapping[str, str] | None,
+) -> str | None:
+    if not filters:
+        return None
+
+    conditions = []
+
+    for key, value in filters.items():
+        if key not in FILTER_COLUMNS:
+            raise ValueError(f"Unsupported metadata filter: {key}")
+
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Invalid value for filter: {key}")
+
+        column = FILTER_COLUMNS[key]
+
+        # Escape single quotes in SQL string values.
+        safe_value = value.replace("'", "''")
+
+        conditions.append(f"{column} = '{safe_value}'")
+
+    return " AND ".join(conditions)
+
+
+def search_knowledge(
+    table,
+    query_vector: Sequence[float],
+    top_k: int = 5,
+    filters: Mapping[str, str] | None = None,
+) -> list[dict]:
+
+    if not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1:
+        raise ValueError("top_k must be a positive integer")
+
+    vector = np.asarray(query_vector, dtype=np.float32)
+
+    if vector.shape != (EMBEDDING_DIMENSION,):
+        raise ValueError(
+            f"Expected a {EMBEDDING_DIMENSION}-dimensional query vector, "
+            f"got shape {vector.shape}"
+        )
+
+    if not np.isfinite(vector).all():
+        raise ValueError("Query vector contains non-finite values")
+
+    query = table.search(
+        vector,
+        vector_column_name="vector",
+    ).distance_type("cosine")
+
+    where_clause = build_metadata_filter(filters)
+
+    if where_clause:
+        query = query.where(where_clause, prefilter=True)
+
+    return (
+        query.limit(top_k)
+        .select(
+            [
+                "id",
+                "source_id",
+                "source_type",
+                "chunk_index",
+                "text",
+                "category",
+                "attributes",
+                "_distance",
+            ]
+        )
+        .to_list()
+    )

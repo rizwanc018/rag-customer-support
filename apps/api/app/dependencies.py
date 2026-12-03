@@ -8,8 +8,11 @@ from app.db.repositories.visitor_session_repository import (
     VisitorSession,
     VisitorSessionRepository,
 )
+from app.ingestion.embedding_service import EmbeddingService
+from app.retrieval.retrieval_service import RetrievalService
 from app.services.conversation_service import ConversationService
 from app.services.message_service import MessageService
+from app.services.rag_services import RAGService
 from app.services.visitor_session_service import VisitorSessionService
 from supabase import AsyncClient
 
@@ -60,3 +63,15 @@ def get_message_service(
         message_repository=message_repository,
         conversation_repository=conversation_repository,
     )
+
+
+def get_embedding_service(request: Request) -> EmbeddingService:
+    return request.app.state.embedding_service
+
+
+def get_retrieval_service(request: Request) -> RetrievalService:
+    return request.app.state.retrieval_service
+
+
+def get_rag_service(request: Request) -> RAGService:
+    return request.app.state.rag_service

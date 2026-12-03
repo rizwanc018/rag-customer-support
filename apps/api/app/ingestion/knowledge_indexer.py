@@ -22,6 +22,7 @@ def build_knowledge_records(
                 "chunk_index": 0,
                 "text": build_product_text(product),
                 "category": product.get("category"),
+                "attributes": build_product_attributes(product),
             }
         )
 
@@ -51,6 +52,26 @@ def build_knowledge_records(
         record["vector"] = embedding
 
     return records
+
+
+def build_product_attributes(product: dict) -> dict:
+    raw_attributes = product.get("attributes") or {}
+
+    if not isinstance(raw_attributes, dict):
+        raw_attributes = {}
+
+    raw_sizes = raw_attributes.get("sizes")
+
+    if not isinstance(raw_sizes, list):
+        raw_sizes = []
+
+    return {
+        "gender": raw_attributes.get("gender"),
+        "color": raw_attributes.get("color"),
+        "fabric": raw_attributes.get("fabric"),
+        "material": raw_attributes.get("material"),
+        "sizes": [str(size) for size in raw_sizes if size is not None],
+    }
 
 
 def upsert_knowledge_records(table, records: list[dict]) -> None:

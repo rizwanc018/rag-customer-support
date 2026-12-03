@@ -1,25 +1,55 @@
 from contextlib import asynccontextmanager
 from typing import Annotated
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from postgrest.exceptions import APIError
 
 from app.api.v1.chat import router as chat_router
+from app.db.lancedb_client import create_lancedb_connection, open_knowledge_table
 from app.db.supabase import create_supabase_client
-from app.dependencies import get_supabase
+from app.dependencies import get_rag_service, get_supabase
+from app.ingestion.embedding_service import EmbeddingService
+from app.retrieval.retrieval_service import RetrievalService
+from app.services.rag_services import RAGService
 from supabase import AsyncClient
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    supabase = await create_supabase_client()
-    app.state.supabase = supabase
+    supabase = None
+    lancedb = None
 
     try:
+        supabase = await create_supabase_client()
+        app.state.supabase = supabase
+
+        embedding_service = EmbeddingService()
+        app.state.embedding_service = embedding_service
+
+        lancedb = create_lancedb_connection()
+        app.state.lancedb = lancedb
+
+        knowledge_table = open_knowledge_table(lancedb)
+        app.state.knowledge_table = knowledge_table
+
+        retrieval_service = RetrievalService(
+            embedding_service=embedding_service, knowledge_table=knowledge_table
+        )
+        app.state.retrieval_service = retrieval_service
+
+        rag_service = RAGService(retrieval_service=retrieval_service, supabase=supabase)
+        app.state.rag_service = rag_service
+
         yield
     finally:
-        await supabase.remove_all_channels()
-        await supabase.postgrest.aclose()
+        if supabase is not None:
+            await supabase.remove_all_channels()
+            await supabase.postgrest.aclose()
+
+        if lancedb is not None:
+            lancedb.close()
 
 
 app = FastAPI(
@@ -51,8 +81,8 @@ async def readiness_check(
     try:
         await supabase.table("visitor_sessions").select("id").limit(1).execute()
         return {"status": "ready", "database": "connected"}
-    except Exception:
-        raise HTTPException(status_code=503, detail="Database unavailable")
+    except (APIError, httpx.HTTPError) as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
 
 
 app.include_router(chat_router, prefix="/api/v1")

@@ -55,7 +55,7 @@ class EmbeddingService:
         query_text = QUERY_PREFIX + query
 
         embeddings = self.model.encode(
-            query_text,
+            [query_text],
             normalize_embeddings=True,
             convert_to_numpy=True,
             show_progress_bar=False,
