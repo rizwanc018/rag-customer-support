@@ -12,7 +12,7 @@ from app.db.supabase import create_supabase_client
 from app.dependencies import get_rag_service, get_supabase
 from app.ingestion.embedding_service import EmbeddingService
 from app.retrieval.retrieval_service import RetrievalService
-from app.services.rag_services import RAGService
+from app.services.rag_service import RAGService
 from supabase import AsyncClient
 
 

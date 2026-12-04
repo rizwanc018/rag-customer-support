@@ -18,7 +18,7 @@ from app.db.lancedb_client import create_lancedb_connection, open_knowledge_tabl
 from app.db.supabase import create_supabase_client
 from app.ingestion.embedding_service import EmbeddingService
 from app.retrieval.retrieval_service import RetrievalService
-from app.services.rag_services import RAGService
+from app.services.rag_service import RAGService
 
 # (query, filters, include_prices), used when no query is given.
 DEFAULT_CASES: list[tuple[str, dict[str, str] | None, bool]] = [
@@ -100,6 +100,7 @@ async def main() -> None:
             print_context(context)
     finally:
         await supabase.postgrest.aclose()
+        db.close()
 
 
 if __name__ == "__main__":

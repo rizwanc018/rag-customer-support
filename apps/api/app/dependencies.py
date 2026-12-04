@@ -12,7 +12,7 @@ from app.ingestion.embedding_service import EmbeddingService
 from app.retrieval.retrieval_service import RetrievalService
 from app.services.conversation_service import ConversationService
 from app.services.message_service import MessageService
-from app.services.rag_services import RAGService
+from app.services.rag_service import RAGService
 from app.services.visitor_session_service import VisitorSessionService
 from supabase import AsyncClient
 
