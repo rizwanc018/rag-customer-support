@@ -24,6 +24,7 @@ KNOWLEDGE_SCHEMA = pa.schema(
         pa.field("chunk_index", pa.int32(), nullable=False),
         pa.field("text", pa.string(), nullable=False),
         pa.field("category", pa.string(), nullable=True),
+        pa.field("price_paise", pa.int64(), nullable=True),
         pa.field("attributes", ATTRIBUTES_SCHEMA, nullable=True),
         pa.field(
             "vector",

@@ -9,10 +9,7 @@ from app.ingestion.knowledge_indexer import (
     delete_knowledge_record,
     upsert_knowledge_records,
 )
-from app.ingestion.knowledge_repository import (
-    get_faq_by_id,
-    get_product_by_id,
-)
+from app.ingestion.knowledge_repository import get_faq_by_id, get_product_by_id
 from app.ingestion.knowledge_sync_repository import (
     claim_pending_jobs,
     mark_failed,

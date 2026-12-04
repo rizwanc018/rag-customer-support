@@ -49,6 +49,25 @@ async def main() -> None:
             embedding_service,
         )
 
+        # Verify synchronized price metadata.
+        product_prices = {
+            str(product["id"]): product.get("price_paise") for product in products
+        }
+
+        for record in records:
+            if record["source_type"] == "product":
+                expected_price = product_prices[record["source_id"]]
+
+                if record["price_paise"] != expected_price:
+                    raise ValueError(
+                        f"Price mismatch for product {record['source_id']}"
+                    )
+
+            elif (
+                record["source_type"] == "faq" and record.get("price_paise") is not None
+            ):
+                raise ValueError(f"FAQ {record['source_id']} unexpectedly has a price")
+
         if len(records) != len(products) + len(faqs):
             raise ValueError("Record count does not match source count")
 
@@ -88,6 +107,20 @@ async def main() -> None:
         print(f"FAQs: {len(faqs)}")
         print(f"Total rows: {actual_count}")
         print(f"Schema:\n{knowledge_table.schema}")
+        print("\n+++++\n")
+        # 8. Print 2 sample products and 2 sample FAQs from LanceDB.
+        for source_type in ("product", "faq"):
+            rows = (
+                knowledge_table.search()
+                .where(f"source_type = '{source_type}'")
+                .select(["id", "text", "category", "price_paise", "attributes"])
+                .limit(2)
+                .to_list()
+            )
+
+            print(f"\n--- Sample {source_type} records ---")
+            for row in rows:
+                print(row)
 
     finally:
         await supabase.remove_all_channels()

@@ -29,17 +29,21 @@ async def main() -> None:
         filters={"gender": "Men"},
     )
 
+    # results = retrieval_service.retrieve(
+    #     "what is return policy",
+    # )
+
     supabase = await create_supabase_client()
 
     try:
         filtered_results = await filter_active_products(supabase, results)
         # print(filtered_results)
         context = await build_context(
-            filtered_results, supabase=supabase, include_prices=True
+            filtered_results, supabase=supabase, include_prices=False
         )
-        print(context)
-        # print(context["context_text"])
-        # print(context["sources"])
+        # print(context)
+        print(context["context_text"])
+        print(context["sources"])
 
     finally:
         await supabase.postgrest.aclose()

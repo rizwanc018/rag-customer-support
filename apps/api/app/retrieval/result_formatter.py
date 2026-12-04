@@ -14,6 +14,7 @@ def format_retrieval_results(
                 "source_type": result["source_type"],
                 "text": result["text"],
                 "category": result.get("category"),
+                "price_paise": result.get("price_paise"),  # New
                 "attributes": result.get("attributes"),
                 "distance": result["_distance"],
             }

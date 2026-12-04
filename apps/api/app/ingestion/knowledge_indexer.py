@@ -22,6 +22,7 @@ def build_knowledge_records(
                 "chunk_index": 0,
                 "text": build_product_text(product),
                 "category": product.get("category"),
+                "price_paise": product.get("price_paise"),
                 "attributes": build_product_attributes(product),
             }
         )

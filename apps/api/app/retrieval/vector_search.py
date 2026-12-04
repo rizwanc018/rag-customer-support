@@ -79,6 +79,7 @@ def search_knowledge(
                 "chunk_index",
                 "text",
                 "category",
+                "price_paise",
                 "attributes",
                 "_distance",
             ]
