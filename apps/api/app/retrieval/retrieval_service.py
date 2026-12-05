@@ -19,6 +19,8 @@ class RetrievalService:
         query: str,
         top_k: int = 5,
         filters: Mapping[str, str] | None = None,
+        min_price_paise: int | None = None,
+        max_price_paise: int | None = None,
     ) -> list[dict]:
         query_vector = self.embedding_service.embed_query(query)
 
@@ -27,6 +29,8 @@ class RetrievalService:
             query_vector=query_vector,
             top_k=top_k,
             filters=filters,
+            min_price_paise=min_price_paise,
+            max_price_paise=max_price_paise,
         )
 
         return format_retrieval_results(raw_results)

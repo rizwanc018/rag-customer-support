@@ -9,9 +9,12 @@ from postgrest.exceptions import APIError
 from app.api.v1.chat import router as chat_router
 from app.db.lancedb_client import create_lancedb_connection, open_knowledge_table
 from app.db.supabase import create_supabase_client
-from app.dependencies import get_rag_service, get_supabase
+from app.dependencies import get_supabase
 from app.ingestion.embedding_service import EmbeddingService
+from app.llm.openai_client import create_openai_client
 from app.retrieval.retrieval_service import RetrievalService
+from app.services.answer_generation_service import AnswerGenerationService
+from app.services.query_understanding_service import QueryUnderstandingService
 from app.services.rag_service import RAGService
 from supabase import AsyncClient
 
@@ -20,10 +23,14 @@ from supabase import AsyncClient
 async def lifespan(app: FastAPI):
     supabase = None
     lancedb = None
+    openai_client = None
 
     try:
         supabase = await create_supabase_client()
         app.state.supabase = supabase
+
+        openai_client = create_openai_client()
+        app.state.openai_client = openai_client
 
         embedding_service = EmbeddingService()
         app.state.embedding_service = embedding_service
@@ -39,7 +46,21 @@ async def lifespan(app: FastAPI):
         )
         app.state.retrieval_service = retrieval_service
 
-        rag_service = RAGService(retrieval_service=retrieval_service, supabase=supabase)
+        query_understanding_service = QueryUnderstandingService(
+            openai_client=openai_client
+        )
+        app.state.query_understanding_service = query_understanding_service
+
+        answer_generation_service = AnswerGenerationService(
+            openai_client=openai_client,
+        )
+
+        rag_service = RAGService(
+            retrieval_service=retrieval_service,
+            supabase=supabase,
+            query_understanding_service=query_understanding_service,
+            answer_generation_service=answer_generation_service,
+        )
         app.state.rag_service = rag_service
 
         yield
@@ -47,6 +68,9 @@ async def lifespan(app: FastAPI):
         if supabase is not None:
             await supabase.remove_all_channels()
             await supabase.postgrest.aclose()
+
+        if openai_client is not None:
+            await openai_client.close()
 
         if lancedb is not None:
             lancedb.close()

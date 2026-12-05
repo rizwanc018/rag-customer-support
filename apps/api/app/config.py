@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     SUPABASE_URL: AnyHttpUrl
     SUPABASE_SECRET_KEY: SecretStr
 
+    OPENAI_API_KEY: SecretStr | None = None
+    OPENAI_CHAT_MODEL: str = "gpt-6-luna"
+
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,
         env_file_encoding="utf-8",

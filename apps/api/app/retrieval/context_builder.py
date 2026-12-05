@@ -33,7 +33,7 @@ async def filter_active_products(
 async def build_context(
     retrieval_results: list[dict[str, Any]],
     supabase: AsyncClient,
-    include_prices: bool = False,
+    include_prices: bool = True,
 ) -> dict[str, Any]:
 
     active_results = await filter_active_products(

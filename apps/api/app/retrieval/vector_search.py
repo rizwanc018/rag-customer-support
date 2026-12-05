@@ -15,27 +15,62 @@ FILTER_COLUMNS = {
 
 def build_metadata_filter(
     filters: Mapping[str, str] | None,
+    min_price_paise: int | None = None,
+    max_price_paise: int | None = None,
 ) -> str | None:
-    if not filters:
-        return None
+    if min_price_paise is not None and (
+        not isinstance(min_price_paise, int)
+        or isinstance(min_price_paise, bool)
+        or min_price_paise < 0
+    ):
+        raise ValueError("min_price_paise must be a non-negative integer")
+
+    if max_price_paise is not None and (
+        not isinstance(max_price_paise, int)
+        or isinstance(max_price_paise, bool)
+        or max_price_paise < 0
+    ):
+        raise ValueError("max_price_paise must be a non-negative integer")
+
+    if (
+        min_price_paise is not None
+        and max_price_paise is not None
+        and min_price_paise > max_price_paise
+    ):
+        raise ValueError("Minimum price cannot exceed maximum price")
 
     conditions = []
 
-    for key, value in filters.items():
-        if key not in FILTER_COLUMNS:
-            raise ValueError(f"Unsupported metadata filter: {key}")
+    if filters:
+        for key, value in filters.items():
+            if key not in FILTER_COLUMNS:
+                raise ValueError(f"Unsupported metadata filter: {key}")
 
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"Invalid value for filter: {key}")
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"Invalid value for filter: {key}")
 
-        column = FILTER_COLUMNS[key]
+            column = FILTER_COLUMNS[key]
+            safe_value = value.replace("'", "''")
 
-        # Escape single quotes in SQL string values.
-        safe_value = value.replace("'", "''")
+            conditions.append(f"{column} = '{safe_value}'")
 
-        conditions.append(f"{column} = '{safe_value}'")
+    # Price constraints apply only to products.
+    if min_price_paise is not None or max_price_paise is not None:
+        source_type = (filters or {}).get("source_type")
 
-    return " AND ".join(conditions)
+        if source_type is not None and source_type != "product":
+            raise ValueError("Price filters can only be applied to products")
+
+        if source_type is None:
+            conditions.append("source_type = 'product'")
+
+        if min_price_paise is not None:
+            conditions.append(f"price_paise >= {min_price_paise}")
+
+        if max_price_paise is not None:
+            conditions.append(f"price_paise <= {max_price_paise}")
+
+    return " AND ".join(conditions) if conditions else None
 
 
 def search_knowledge(
@@ -43,6 +78,8 @@ def search_knowledge(
     query_vector: Sequence[float],
     top_k: int = 5,
     filters: Mapping[str, str] | None = None,
+    min_price_paise: int | None = None,
+    max_price_paise: int | None = None,
 ) -> list[dict]:
 
     if not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1:
@@ -64,7 +101,11 @@ def search_knowledge(
         vector_column_name="vector",
     ).distance_type("cosine")
 
-    where_clause = build_metadata_filter(filters)
+    where_clause = build_metadata_filter(
+        filters=filters,
+        min_price_paise=min_price_paise,
+        max_price_paise=max_price_paise,
+    )
 
     if where_clause:
         query = query.where(where_clause, prefilter=True)
