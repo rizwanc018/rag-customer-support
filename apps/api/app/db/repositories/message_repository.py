@@ -44,3 +44,26 @@ class MessageRepository:
         )
 
         return [Message.model_validate(item) for item in reversed(response.data)]
+
+    async def list_recent_for_history(
+        self,
+        conversation_id: UUID,
+        limit: int = 10,
+        exclude_message_id: UUID | None = None,
+    ) -> list[Message]:
+        if limit < 1:
+            raise ValueError("History limit must be positive")
+
+        query = (
+            self.client.table(MESSAGES_TABLE)
+            .select("*")
+            .eq("conversation_id", str(conversation_id))
+            .in_("sender_type", ["customer", "assistant"])
+        )
+
+        if exclude_message_id is not None:
+            query = query.neq("id", str(exclude_message_id))
+
+        response = await query.order("created_at", desc=True).limit(limit).execute()
+
+        return [Message.model_validate(item) for item in reversed(response.data)]

@@ -16,11 +16,6 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: SecretStr | None = None
     OPENAI_CHAT_MODEL: str = "gpt-6-luna"
 
-    RAG_TIMEOUT_SECONDS: float = Field(
-        default=40.0,
-        gt=0,
-    )
-
     OPENAI_TIMEOUT_SECONDS: float = Field(
         default=15.0,
         gt=0,
@@ -29,6 +24,21 @@ class Settings(BaseSettings):
     OPENAI_MAX_RETRIES: int = Field(
         default=1,
         ge=0,
+    )
+
+    RAG_TIMEOUT_SECONDS: float = Field(
+        default=40.0,
+        gt=0,
+    )
+
+    RAG_HISTORY_MAX_MESSAGES: int = Field(
+        default=10,
+        gt=0,
+    )
+
+    RAG_HISTORY_MAX_TOKENS: int = Field(
+        default=1500,
+        gt=0,
     )
 
     model_config = SettingsConfigDict(

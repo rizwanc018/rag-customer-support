@@ -1,9 +1,11 @@
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from app.config import Settings
+from app.config import settings
 from app.exceptions.rag import RAGTimeoutError
+from app.llm.history import trim_conversation_history
+from app.llm.schemas.conversation_history import ConversationMessage
 from app.llm.schemas.query_understanding import QueryUnderstanding
 from app.llm.schemas.rag_response import RAGResponse, RAGSource
 from app.retrieval.context_builder import build_context
@@ -104,10 +106,13 @@ class RAGService:
         self,
         customer_message: str,
         top_k: int = 5,
+        *,
+        conversation_history: Sequence[ConversationMessage] = (),
     ) -> RAGResponse:
 
         understanding = await self.query_understanding_service.understand(
-            customer_message
+            customer_message=customer_message,
+            conversation_history=conversation_history,
         )
 
         if understanding.intent == "clarification":
@@ -162,6 +167,7 @@ class RAGService:
             customer_message=customer_message,
             understanding=understanding,
             context=context,
+            conversation_history=conversation_history,
         )
 
     async def _generate_grounded_answer(
@@ -169,6 +175,8 @@ class RAGService:
         customer_message: str,
         understanding: QueryUnderstanding,
         context: dict[str, Any],
+        *,
+        conversation_history: Sequence[ConversationMessage] = (),
     ) -> RAGResponse:
 
         allowed_references = [source["reference"] for source in context["sources"]]
@@ -177,6 +185,7 @@ class RAGService:
             customer_message=customer_message,
             context_text=context["context_text"],
             allowed_references=allowed_references,
+            conversation_history=conversation_history,
         )
 
         used_references = set(generated_answer.source_references)
@@ -199,15 +208,24 @@ class RAGService:
         self,
         customer_message: str,
         top_k: int = 5,
+        *,
+        conversation_history: Sequence[ConversationMessage] = (),
     ) -> RAGResponse:
 
-        deadline = asyncio.timeout(Settings.RAG_TIMEOUT_SECONDS)
+        deadline = asyncio.timeout(settings.RAG_TIMEOUT_SECONDS)
 
         try:
             async with deadline:
+                history = trim_conversation_history(
+                    messages=conversation_history,
+                    max_messages=settings.RAG_HISTORY_MAX_MESSAGES,
+                    max_tokens=settings.RAG_HISTORY_MAX_TOKENS,
+                )
+
                 return await self._process_message(
                     customer_message=customer_message,
                     top_k=top_k,
+                    conversation_history=history,
                 )
 
         except TimeoutError as exc:
