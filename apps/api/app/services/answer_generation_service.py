@@ -2,8 +2,14 @@ import json
 from collections.abc import Sequence
 
 from app.config import settings
+from app.exceptions.rag import (
+    InvalidLLMOutputError,
+    LLMServiceError,
+    RetryableLLMOutputError,
+)
 from app.llm.schemas.answer_generation import AnswerGeneration
-from openai import AsyncOpenAI
+from openai import APIError, AsyncOpenAI
+from pydantic import ValidationError
 
 SYSTEM_PROMPT = """
 You are a helpful customer support assistant for an ecommerce store.
@@ -100,17 +106,26 @@ class AnswerGenerationService:
             ensure_ascii=False,
         )
 
-        response = await self.openai_client.responses.parse(
-            model=self.model,
-            instructions=SYSTEM_PROMPT,
-            input=user_input,
-            text_format=AnswerGeneration,
-        )
+        try:
+            response = await self.openai_client.responses.parse(
+                model=self.model,
+                instructions=SYSTEM_PROMPT,
+                input=user_input,
+                text_format=AnswerGeneration,
+            )
+
+        except APIError as exc:
+            raise LLMServiceError("Answer generation request failed.") from exc
+
+        except ValidationError as exc:
+            raise RetryableLLMOutputError(
+                "Answer generation output failed validation."
+            ) from exc
 
         result = response.output_parsed
 
-        if result is None:
-            raise RuntimeError(
+        if response.status != "completed" or result is None:
+            raise InvalidLLMOutputError(
                 "OpenAI did not return a valid structured answer. "
                 f"Response status: {response.status}"
             )
@@ -131,7 +146,7 @@ class AnswerGenerationService:
         invalid_references = set(source_references) - set(allowed_references)
 
         if invalid_references:
-            raise ValueError(
+            raise RetryableLLMOutputError(
                 "Answer contains invalid source references: "
                 f"{sorted(invalid_references)}"
             )

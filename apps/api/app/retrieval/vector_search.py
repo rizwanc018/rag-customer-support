@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 
 import numpy as np
+from app.exceptions.rag import RetrievalError
 from app.ingestion.embedding_service import EMBEDDING_DIMENSION
 
 FILTER_COLUMNS = {
@@ -96,34 +97,41 @@ def search_knowledge(
     if not np.isfinite(vector).all():
         raise ValueError("Query vector contains non-finite values")
 
-    query = table.search(
-        vector,
-        vector_column_name="vector",
-    ).distance_type("cosine")
-
     where_clause = build_metadata_filter(
         filters=filters,
         min_price_paise=min_price_paise,
         max_price_paise=max_price_paise,
     )
 
-    if where_clause:
-        query = query.where(where_clause, prefilter=True)
+    try:
+        query = table.search(
+            vector,
+            vector_column_name="vector",
+        ).distance_type("cosine")
 
-    return (
-        query.limit(top_k)
-        .select(
-            [
-                "id",
-                "source_id",
-                "source_type",
-                "chunk_index",
-                "text",
-                "category",
-                "price_paise",
-                "attributes",
-                "_distance",
-            ]
+        if where_clause:
+            query = query.where(
+                where_clause,
+                prefilter=True,
+            )
+
+        return (
+            query.limit(top_k)
+            .select(
+                [
+                    "id",
+                    "source_id",
+                    "source_type",
+                    "chunk_index",
+                    "text",
+                    "category",
+                    "price_paise",
+                    "attributes",
+                    "_distance",
+                ]
+            )
+            .to_list()
         )
-        .to_list()
-    )
+
+    except (OSError, RuntimeError) as exc:
+        raise RetrievalError("LanceDB knowledge search failed.") from exc

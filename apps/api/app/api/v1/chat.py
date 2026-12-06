@@ -9,7 +9,7 @@ from app.dependencies import (
     get_message_service,
     get_visitor_session_service,
 )
-from app.exceptions import (
+from app.exceptions.conversation import (
     ConversationNotAcceptingMessagesError,
     ConversationNotFoundError,
 )

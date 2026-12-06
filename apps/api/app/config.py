@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AnyHttpUrl, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
@@ -15,6 +15,21 @@ class Settings(BaseSettings):
 
     OPENAI_API_KEY: SecretStr | None = None
     OPENAI_CHAT_MODEL: str = "gpt-6-luna"
+
+    RAG_TIMEOUT_SECONDS: float = Field(
+        default=40.0,
+        gt=0,
+    )
+
+    OPENAI_TIMEOUT_SECONDS: float = Field(
+        default=15.0,
+        gt=0,
+    )
+
+    OPENAI_MAX_RETRIES: int = Field(
+        default=1,
+        ge=0,
+    )
 
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,

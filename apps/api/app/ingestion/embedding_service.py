@@ -3,6 +3,8 @@ from collections.abc import Sequence
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
+from app.exceptions.embedding import EmbeddingError
+
 MODEL_NAME = "BAAI/bge-base-en-v1.5"
 EMBEDDING_DIMENSION = 768
 
@@ -54,12 +56,16 @@ class EmbeddingService:
 
         query_text = QUERY_PREFIX + query
 
-        embeddings = self.model.encode(
-            [query_text],
-            normalize_embeddings=True,
-            convert_to_numpy=True,
-            show_progress_bar=False,
-        )
+        try:
+            embeddings = self.model.encode(
+                [query_text],
+                normalize_embeddings=True,
+                convert_to_numpy=True,
+                show_progress_bar=False,
+            )
+
+        except RuntimeError as exc:
+            raise EmbeddingError("Query embedding generation failed.") from exc
 
         return self._validate_embeddings(embeddings, 1)[0]
 

@@ -1,6 +1,12 @@
 from app.config import settings
+from app.exceptions.rag import (
+    InvalidLLMOutputError,
+    LLMServiceError,
+    RetryableLLMOutputError,
+)
 from app.llm.schemas.query_understanding import QueryUnderstanding
-from openai import AsyncOpenAI
+from openai import APIError, AsyncOpenAI
+from pydantic import ValidationError
 
 SYSTEM_PROMPT = """
 You are a query understanding component for an ecommerce customer support
@@ -121,17 +127,26 @@ class QueryUnderstandingService:
         if not customer_message.strip():
             raise ValueError("Customer message cannot be empty")
 
-        response = await self.openai_client.responses.parse(
-            model=self.model,
-            instructions=SYSTEM_PROMPT,
-            input=customer_message,
-            text_format=QueryUnderstanding,
-        )
+        try:
+            response = await self.openai_client.responses.parse(
+                model=self.model,
+                instructions=SYSTEM_PROMPT,
+                input=customer_message,
+                text_format=QueryUnderstanding,
+            )
+
+        except APIError as exc:
+            raise LLMServiceError("Query understanding request failed.") from exc
+
+        except ValidationError as exc:
+            raise RetryableLLMOutputError(
+                "Query understanding output failed validation."
+            ) from exc
 
         result = response.output_parsed
 
         if result is None:
-            raise RuntimeError(
+            raise InvalidLLMOutputError(
                 "OpenAI did not return a valid structured query understanding. "
                 f"Response status: {response.status}"
             )

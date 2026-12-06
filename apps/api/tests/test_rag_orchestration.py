@@ -7,22 +7,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.main import app
 
-# TEST_MESSAGES = [
-#     "Show me men's running shoes under ₹2,000.",
-#     "Do you have blue cotton shirts between ₹500 and ₹1,500?",
-#     "What is your return policy?",
-#     "Can I return a product without its original packaging if I received it damaged?",
-#     "Is the Nike Air Max currently in stock in UK size 9?",
-#     "I want to speak to a human support agent.",
-#     "I need something good.",
-#     "Can you help me write a Python program?",
-#     "I want a blue shirt and I also want to know your return policy.",
-#     "Show me products below ₹500.",
-# ]
-
-
 TEST_MESSAGES = [
+    "Show me men's running shoes under ₹2,000.",
+    "Do you have blue cotton shirts between ₹500 and ₹1,500?",
+    "What is your return policy?",
+    "Can I return a product without its original packaging if I received it damaged?",
     "Is the Nike Air Max currently in stock in UK size 9?",
+    "I want to speak to a human support agent.",
+    "I need something good.",
+    "Can you help me write a Python program?",
+    "I want a blue shirt and I also want to know your return policy.",
+    "Show me products below ₹500.",
 ]
 
 

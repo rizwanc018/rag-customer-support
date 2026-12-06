@@ -1,6 +1,9 @@
 from typing import Any
 
+import httpx
+from app.exceptions.rag import RetrievalError
 from app.ingestion.knowledge_repository import get_active_product_ids
+from openai import APIError
 
 from supabase import AsyncClient
 
@@ -18,10 +21,14 @@ async def filter_active_products(
     if not product_ids:
         return retrieval_results
 
-    active_ids = await get_active_product_ids(
-        supabase,
-        product_ids,
-    )
+    try:
+        active_ids = await get_active_product_ids(
+            supabase,
+            product_ids,
+        )
+
+    except (APIError, httpx.TransportError) as exc:
+        raise RetrievalError("Failed to verify active products in Supabase.") from exc
 
     return [
         result

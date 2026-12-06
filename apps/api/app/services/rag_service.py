@@ -2,6 +2,8 @@ import asyncio
 from collections.abc import Mapping
 from typing import Any
 
+from app.config import Settings
+from app.exceptions.rag import RAGTimeoutError
 from app.llm.schemas.query_understanding import QueryUnderstanding
 from app.llm.schemas.rag_response import RAGResponse, RAGSource
 from app.retrieval.context_builder import build_context
@@ -98,7 +100,7 @@ class RAGService:
             handoff_reason="No relevant store knowledge was retrieved.",
         )
 
-    async def process_message(
+    async def _process_message(
         self,
         customer_message: str,
         top_k: int = 5,
@@ -192,3 +194,26 @@ class RAGService:
             needs_human_handoff=generated_answer.needs_human_handoff,
             handoff_reason=generated_answer.handoff_reason,
         )
+
+    async def process_message(
+        self,
+        customer_message: str,
+        top_k: int = 5,
+    ) -> RAGResponse:
+
+        deadline = asyncio.timeout(Settings.RAG_TIMEOUT_SECONDS)
+
+        try:
+            async with deadline:
+                return await self._process_message(
+                    customer_message=customer_message,
+                    top_k=top_k,
+                )
+
+        except TimeoutError as exc:
+            if not deadline.expired():
+                raise
+
+            raise RAGTimeoutError(
+                "RAG pipeline exceeded its processing deadline."
+            ) from exc

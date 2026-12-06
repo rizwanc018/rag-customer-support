@@ -3,7 +3,7 @@ from uuid import UUID
 from app.db.models.message import Message
 from app.db.repositories.conversation_repository import ConversationRepository
 from app.db.repositories.message_repository import MessageRepository
-from app.exceptions import (
+from app.exceptions.conversation import (
     ConversationNotAcceptingMessagesError,
     ConversationNotFoundError,
 )
