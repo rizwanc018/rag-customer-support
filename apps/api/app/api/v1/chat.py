@@ -94,12 +94,12 @@ async def create_message(
     service: Annotated[MessageService, Depends(get_message_service)],
 ):
     try:
-        message = await service.create_customer_message(
+        result = await service.create_customer_message(
             conversation_id=conversation_id,
             visitor_session_id=current_visitor.id,
             content=payload.content,
         )
-        return message
+        return result.model_dump()
 
     except ConversationNotFoundError as exc:
         raise HTTPException(

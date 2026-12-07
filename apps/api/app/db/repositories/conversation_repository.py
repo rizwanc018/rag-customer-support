@@ -36,3 +36,27 @@ class ConversationRepository:
         if not response.data:
             return None
         return Conversation.model_validate(response.data[0])
+
+    async def request_human_handoff(
+        self,
+        conversation_id: UUID,
+        visitor_session_id: UUID,
+    ) -> Conversation | None:
+
+        response = await (
+            self.client.table(CONVERSATIONS_TABLE)
+            .update(
+                {
+                    "status": "waiting_for_human",
+                }
+            )
+            .eq("id", str(conversation_id))
+            .eq("visitor_session_id", str(visitor_session_id))
+            .eq("status", "ai_active")
+            .execute()
+        )
+
+        if not response.data:
+            return None
+
+        return Conversation.model_validate(response.data[0])

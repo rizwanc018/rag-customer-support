@@ -1,3 +1,4 @@
+from typing import Any
 from uuid import UUID
 
 from app.db.models.message import Message, Sender_Type
@@ -12,7 +13,12 @@ class MessageRepository:
         self.client = client
 
     async def create(
-        self, conversation_id: UUID, sender_type: Sender_Type, content: str
+        self,
+        conversation_id: UUID,
+        sender_type: Sender_Type,
+        content: str,
+        *,
+        metadata: dict[str, Any] | None = None,
     ) -> Message:
         response = (
             await self.client.table(MESSAGES_TABLE)
@@ -21,6 +27,7 @@ class MessageRepository:
                     "conversation_id": str(conversation_id),
                     "sender_type": sender_type,
                     "content": content,
+                    "metadata": metadata if metadata is not None else {},
                 }
             )
             .select("*")
@@ -59,6 +66,7 @@ class MessageRepository:
             .select("*")
             .eq("conversation_id", str(conversation_id))
             .in_("sender_type", ["customer", "assistant"])
+            .or_("metadata->>is_fallback.is.null,metadata->>is_fallback.neq.true")
         )
 
         if exclude_message_id is not None:

@@ -1,6 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
+from app.db.models.conversation import ConversationStatus
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -17,5 +18,10 @@ class MessageResponse(BaseModel):
     conversation_id: UUID
     sender_type: str
     content: str
-    metadata: dict
     created_at: datetime
+
+
+class CreateMessageResponse(BaseModel):
+    customer_message: MessageResponse
+    assistant_message: MessageResponse | None = None
+    conversation_status: ConversationStatus

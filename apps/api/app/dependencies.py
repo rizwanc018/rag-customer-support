@@ -54,14 +54,20 @@ def get_conversation_service(
     return ConversationService(repository)
 
 
+def get_rag_service(request: Request) -> RAGService:
+    return request.app.state.rag_service
+
+
 def get_message_service(
     supabase: Annotated[AsyncClient, Depends(get_supabase)],
+    rag_service: Annotated[RAGService, Depends(get_rag_service)],
 ) -> MessageService:
     message_repository = MessageRepository(supabase)
     conversation_repository = ConversationRepository(supabase)
     return MessageService(
         message_repository=message_repository,
         conversation_repository=conversation_repository,
+        rag_service=rag_service,
     )
 
 
@@ -71,7 +77,3 @@ def get_embedding_service(request: Request) -> EmbeddingService:
 
 def get_retrieval_service(request: Request) -> RetrievalService:
     return request.app.state.retrieval_service
-
-
-def get_rag_service(request: Request) -> RAGService:
-    return request.app.state.rag_service
