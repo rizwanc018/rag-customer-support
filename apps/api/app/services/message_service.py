@@ -210,3 +210,58 @@ class MessageService:
             raise ConversationNotFoundError
 
         return conversation.status
+
+    async def get_agent_conversation_messages(
+        self, conversation_id: UUID, agent_id: UUID, limit: int = 50, offset: int = 0
+    ) -> list[Message]:
+
+        conversation = await self.conversation_repository.get_by_id_for_agent(
+            conversation_id=conversation_id,
+            agent_id=agent_id,
+        )
+
+        if conversation is None:
+            raise ConversationNotFoundError
+
+        return await self.message_repository.list_by_conversation(
+            conversation_id=conversation_id,
+            limit=limit,
+            offset=offset,
+        )
+
+    AGENT_MESSAGE_ALLOWED_STATUSES = frozenset({"assigned", "human_active"})
+
+    async def create_agent_message(
+        self,
+        conversation_id: UUID,
+        agent_id: UUID,
+        content: str,
+    ) -> Message:
+        conversation = await self.conversation_repository.get_by_id_for_agent(
+            conversation_id=conversation_id,
+            agent_id=agent_id,
+        )
+
+        if conversation is None:
+            raise ConversationNotFoundError
+
+        if (
+            conversation.assigned_agent_id != agent_id
+            or conversation.status not in self.AGENT_MESSAGE_ALLOWED_STATUSES
+        ):
+            raise ConversationNotAcceptingMessagesError
+
+        agent_message = await self.message_repository.create(
+            conversation_id=conversation_id,
+            sender_type="agent",
+            content=content,
+            metadata={"agent_id": str(agent_id)},
+        )
+
+        if conversation.status == "assigned":
+            await self.conversation_repository.activate_human_support(
+                conversation_id=conversation_id,
+                agent_id=agent_id,
+            )
+
+        return agent_message

@@ -60,3 +60,111 @@ class ConversationRepository:
             return None
 
         return Conversation.model_validate(response.data[0])
+
+    async def list_waiting(
+        self, limit: int = 50, offset: int = 0
+    ) -> list[Conversation]:
+        response = await (
+            self.client.table(CONVERSATIONS_TABLE)
+            .select("*")
+            .eq("status", "waiting_for_human")
+            .is_("assigned_agent_id", "null")
+            .order("updated_at")
+            .order("id")
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
+
+        return [Conversation.model_validate(item) for item in response.data]
+
+    async def list_by_agent(
+        self, agent_id: UUID, limit: int = 50, offset: int = 0
+    ) -> list[Conversation]:
+        response = await (
+            self.client.table(CONVERSATIONS_TABLE)
+            .select("*")
+            .eq("assigned_agent_id", str(agent_id))
+            .order("updated_at", desc=True)
+            .order("id", desc=True)
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
+
+        return [Conversation.model_validate(item) for item in response.data]
+
+    async def get_by_id_for_agent(
+        self, conversation_id: UUID, agent_id: UUID
+    ) -> Conversation | None:
+        response = await (
+            self.client.table(CONVERSATIONS_TABLE)
+            .select("*")
+            .eq("id", str(conversation_id))
+            .or_(
+                f"assigned_agent_id.eq.{agent_id},"
+                "and(status.eq.waiting_for_human,"
+                "assigned_agent_id.is.null)"
+            )
+            .limit(1)
+            .execute()
+        )
+
+        if not response.data:
+            return None
+
+        return Conversation.model_validate(response.data[0])
+
+    async def assign_to_agent(
+        self, conversation_id: UUID, agent_id: UUID
+    ) -> Conversation | None:
+        response = await (
+            self.client.table(CONVERSATIONS_TABLE)
+            .update(
+                {
+                    "assigned_agent_id": str(agent_id),
+                    "status": "assigned",
+                }
+            )
+            .eq("id", str(conversation_id))
+            .eq("status", "waiting_for_human")
+            .is_("assigned_agent_id", "null")
+            .execute()
+        )
+
+        if not response.data:
+            return None
+
+        return Conversation.model_validate(response.data[0])
+
+    async def activate_human_support(
+        self, conversation_id: UUID, agent_id: UUID
+    ) -> Conversation | None:
+        response = await (
+            self.client.table(CONVERSATIONS_TABLE)
+            .update({"status": "human_active"})
+            .eq("id", str(conversation_id))
+            .eq("assigned_agent_id", str(agent_id))
+            .eq("status", "assigned")
+            .execute()
+        )
+
+        if not response.data:
+            return None
+
+        return Conversation.model_validate(response.data[0])
+
+    async def resolve_conversation(
+        self, conversation_id: UUID, agent_id: UUID
+    ) -> Conversation | None:
+        response = await (
+            self.client.table(CONVERSATIONS_TABLE)
+            .update({"status": "resolved"})
+            .eq("id", str(conversation_id))
+            .eq("assigned_agent_id", str(agent_id))
+            .in_("status", ["assigned", "human_active"])
+            .execute()
+        )
+
+        if not response.data:
+            return None
+
+        return Conversation.model_validate(response.data[0])
