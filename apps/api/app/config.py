@@ -41,6 +41,10 @@ class Settings(BaseSettings):
         gt=0,
     )
 
+    MLFLOW_ENABLED: bool = False
+    MLFLOW_TRACKING_URI: str = "http://127.0.0.1:5000"
+    MLFLOW_EXPERIMENT_NAME: str = "rag-customer-support"
+
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,
         env_file_encoding="utf-8",

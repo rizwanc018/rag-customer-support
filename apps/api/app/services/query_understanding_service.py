@@ -9,6 +9,7 @@ from app.exceptions.rag import (
 )
 from app.llm.schemas.conversation_history import ConversationMessage
 from app.llm.schemas.query_understanding import QueryUnderstanding
+from app.observability.token_usage import record_token_usage
 from openai import APIError, AsyncOpenAI
 from pydantic import ValidationError
 
@@ -224,6 +225,7 @@ class QueryUnderstandingService:
                 "Query understanding output failed validation."
             ) from exc
 
+        record_token_usage(response)
         result = response.output_parsed
 
         if result is None:

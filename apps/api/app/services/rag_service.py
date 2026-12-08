@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+import mlflow
 from app.config import settings
 from app.exceptions.rag import RAGTimeoutError
 from app.llm.history import trim_conversation_history
@@ -39,19 +40,49 @@ class RAGService:
         max_price_paise: int | None = None,
     ) -> dict[str, Any]:
 
-        retrieval_results = await asyncio.to_thread(
-            self.retrieval_service.retrieve,
-            query,
-            top_k,
-            filters,
-            min_price_paise,
-            max_price_paise,
-        )
+        with mlflow.start_span(
+            name="retrieval",
+            span_type="RETRIEVER",
+        ) as span:
+            span.set_attributes(
+                {
+                    "top_k": top_k,
+                    "filter_count": len(filters or {}),
+                    "has_min_price": min_price_paise is not None,
+                    "has_max_price": max_price_paise is not None,
+                }
+            )
 
-        context = await build_context(
-            retrieval_results=retrieval_results,
-            supabase=self.supabase,
-        )
+            retrieval_results = await asyncio.to_thread(
+                self.retrieval_service.retrieve,
+                query,
+                top_k,
+                filters,
+                min_price_paise,
+                max_price_paise,
+            )
+
+            span.set_attribute(
+                "retrieved_count",
+                len(retrieval_results),
+            )
+
+        with mlflow.start_span(
+            name="context_construction",
+            span_type="CHAIN",
+        ) as span:
+            context = await build_context(
+                retrieval_results=retrieval_results,
+                supabase=self.supabase,
+            )
+
+            span.set_attributes(
+                {
+                    "source_count": len(context["sources"]),
+                    "context_length": len(context["context_text"]),
+                    "is_empty": not bool(context["context_text"].strip()),
+                }
+            )
 
         return context
 
@@ -110,10 +141,24 @@ class RAGService:
         conversation_history: Sequence[ConversationMessage] = (),
     ) -> RAGResponse:
 
-        understanding = await self.query_understanding_service.understand(
-            customer_message=customer_message,
-            conversation_history=conversation_history,
-        )
+        with mlflow.start_span(
+            name="query_understanding",
+            span_type="LLM",
+        ) as span:
+            understanding = await self.query_understanding_service.understand(
+                customer_message=customer_message,
+                conversation_history=conversation_history,
+            )
+
+            span.set_attributes(
+                {
+                    "intent": understanding.intent,
+                    "has_search_query": bool(understanding.search_query),
+                    "has_clarification_question": bool(
+                        understanding.clarification_question
+                    ),
+                }
+            )
 
         if understanding.intent == "clarification":
             return RAGResponse(
@@ -184,12 +229,33 @@ class RAGService:
 
         allowed_references = [source["reference"] for source in context["sources"]]
 
-        generated_answer = await self.answer_generation_service.generate(
-            customer_message=customer_message,
-            context_text=context["context_text"],
-            allowed_references=allowed_references,
-            conversation_history=conversation_history,
-        )
+        with mlflow.start_span(
+            name="answer_generation",
+            span_type="LLM",
+        ) as span:
+            span.set_attributes(
+                {
+                    "allowed_source_count": len(allowed_references),
+                    "context_length": len(context["context_text"]),
+                }
+            )
+
+            generated_answer = await self.answer_generation_service.generate(
+                customer_message=customer_message,
+                context_text=context["context_text"],
+                allowed_references=allowed_references,
+                conversation_history=conversation_history,
+            )
+
+            span.set_attributes(
+                {
+                    "answer_length": len(generated_answer.answer),
+                    "referenced_source_count": len(
+                        set(generated_answer.source_references)
+                    ),
+                    "needs_human_handoff": generated_answer.needs_human_handoff,
+                }
+            )
 
         used_references = set(generated_answer.source_references)
 
@@ -215,26 +281,48 @@ class RAGService:
         conversation_history: Sequence[ConversationMessage] = (),
     ) -> RAGResponse:
 
-        deadline = asyncio.timeout(settings.RAG_TIMEOUT_SECONDS)
+        with mlflow.start_span(
+            name="RAGService.process_message",
+            span_type="CHAIN",
+        ) as span:
+            span.set_attributes(
+                {
+                    "top_k": top_k,
+                    "history_message_count": len(conversation_history),
+                }
+            )
 
-        try:
-            async with deadline:
-                history = trim_conversation_history(
-                    messages=conversation_history,
-                    max_messages=settings.RAG_HISTORY_MAX_MESSAGES,
-                    max_tokens=settings.RAG_HISTORY_MAX_TOKENS,
-                )
+            deadline = asyncio.timeout(settings.RAG_TIMEOUT_SECONDS)
 
-                return await self._process_message(
-                    customer_message=customer_message,
-                    top_k=top_k,
-                    conversation_history=history,
-                )
+            try:
+                async with deadline:
+                    history = trim_conversation_history(
+                        messages=conversation_history,
+                        max_messages=settings.RAG_HISTORY_MAX_MESSAGES,
+                        max_tokens=settings.RAG_HISTORY_MAX_TOKENS,
+                    )
 
-        except TimeoutError as exc:
-            if not deadline.expired():
-                raise
+                    response = await self._process_message(
+                        customer_message=customer_message,
+                        top_k=top_k,
+                        conversation_history=history,
+                    )
 
-            raise RAGTimeoutError(
-                "RAG pipeline exceeded its processing deadline."
-            ) from exc
+                    span.set_attributes(
+                        {
+                            "intent": response.intent,
+                            "source_count": len(response.sources),
+                            "needs_human_handoff": response.needs_human_handoff,
+                            "trimmed_history_message_count": len(history),
+                        }
+                    )
+
+                    return response
+
+            except TimeoutError as exc:
+                if not deadline.expired():
+                    raise
+
+                raise RAGTimeoutError(
+                    "RAG pipeline exceeded its processing deadline."
+                ) from exc

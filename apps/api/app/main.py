@@ -13,6 +13,7 @@ from app.db.supabase import create_supabase_client
 from app.dependencies import get_supabase
 from app.ingestion.embedding_service import EmbeddingService
 from app.llm.openai_client import create_openai_client
+from app.observability.mflow_config import configure_mlflow
 from app.retrieval.retrieval_service import RetrievalService
 from app.services.answer_generation_service import AnswerGenerationService
 from app.services.query_understanding_service import QueryUnderstandingService
@@ -27,6 +28,8 @@ async def lifespan(app: FastAPI):
     openai_client = None
 
     try:
+        configure_mlflow()
+
         supabase = await create_supabase_client()
         app.state.supabase = supabase
 
