@@ -3,9 +3,10 @@ import type { ChatMessageView } from "@/lib/chat/types";
 interface MessageItemProps {
     message: ChatMessageView;
     onRetry: (messageId: string) => void;
+    retryDisabled: boolean;
 }
 
-export function MessageItem({ message, onRetry }: MessageItemProps) {
+export function MessageItem({ message, onRetry, retryDisabled }: MessageItemProps) {
     const isCustomer = message.sender_type === "customer";
 
     return (
@@ -31,6 +32,7 @@ export function MessageItem({ message, onRetry }: MessageItemProps) {
 
                                 <button
                                     type="button"
+                                    disabled={retryDisabled}
                                     onClick={() => onRetry(message.id)}
                                     aria-label="Retry sending message"
                                     title="Retry sending message"

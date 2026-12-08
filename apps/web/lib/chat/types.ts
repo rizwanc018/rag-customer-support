@@ -1,11 +1,13 @@
 export type SenderType = "customer" | "assistant" | "agent" | "system";
 
+export type ConversationStatus =
+    "ai_active" | "waiting_for_human" | "assigned" | "human_active" | "resolved" | "closed";
+
 export interface ChatMessage {
     id: string;
     conversation_id: string;
     sender_type: SenderType;
     content: string;
-    metadata: Record<string, unknown>;
     created_at: string;
 }
 
@@ -17,9 +19,15 @@ export interface VisitorSessionResponse {
 export interface ConversationResponse {
     id: string;
     visitor_session_id: string;
-    status: string;
+    status: ConversationStatus;
     created_at: string;
     updated_at: string;
+}
+
+export interface CreateMessageResponse {
+    customer_message: ChatMessage;
+    assistant_message: ChatMessage | null;
+    conversation_status: ConversationStatus;
 }
 
 export type MessageDeliveryStatus = "sending" | "sent" | "failed";

@@ -1,4 +1,9 @@
-import type { ChatMessage, ConversationResponse, VisitorSessionResponse } from "./types";
+import type {
+    ChatMessage,
+    ConversationResponse,
+    CreateMessageResponse,
+    VisitorSessionResponse,
+} from "./types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
@@ -54,8 +59,8 @@ export const getConversation = (conversationId: string) => {
 
 export const getConversationMessages = (
     conversationId: string,
-    limit: 50,
-    offset: 0,
+    limit: number = 50,
+    offset: number = 0,
     signal?: AbortSignal,
 ) => {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
@@ -66,7 +71,7 @@ export const getConversationMessages = (
 };
 
 export const sendCustomerMessage = (conversationId: string, content: string) => {
-    return apiRequest<ChatMessage>(
+    return apiRequest<CreateMessageResponse>(
         `/api/v1/chat/conversations/${encodeURIComponent(conversationId)}/messages`,
         {
             method: "POST",

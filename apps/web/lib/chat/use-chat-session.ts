@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { ApiError, createConversation, createVisitorSession, getConversation } from "./api";
-import type { ConversationResponse } from "./types";
+import type { ConversationResponse, ConversationStatus } from "./types";
 
 const STORAGE_KEY = "customer_support_conversation_id";
 
@@ -80,10 +80,24 @@ export function useChatSession() {
         }
     }, []);
 
+    const updateConversationStatus = useCallback((conversationId: string, newStatus: ConversationStatus) => {
+        setConversation((previous) => {
+            if (!previous || previous.id !== conversationId) {
+                return previous;
+            }
+
+            return {
+                ...previous,
+                status: newStatus,
+            };
+        });
+    }, []);
+
     return {
         conversation,
         status,
         error,
         initialize,
+        updateConversationStatus,
     };
 }

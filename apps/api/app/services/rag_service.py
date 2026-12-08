@@ -127,7 +127,12 @@ class RAGService:
         if understanding.intent == "human_handoff":
             return RAGResponse(
                 intent=understanding.intent,
-                answer="I understand you'd like to speak with a human support agent.",
+                # answer="Our customer service agent will contact you soon",
+                answer=(
+                    "I've requested a human support agent for you. "
+                    "They'll reply here in this chat. "
+                    "Feel free to add any details in the meantime."
+                ),
                 needs_human_handoff=True,
                 handoff_reason="Customer explicitly requested human assistance.",
             )

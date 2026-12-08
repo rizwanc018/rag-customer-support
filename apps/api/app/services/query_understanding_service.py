@@ -29,7 +29,8 @@ Intent rules:
    or other general store-related information.
 
 3. human_handoff:
-   The customer explicitly requests a human support agent.
+   The customer explicitly requests a human support agent or need help with order or refund.
+    General questions about order and refund policies should be classified as faq.
 
 4. clarification:
    The customer's request is too ambiguous to determine what they need,

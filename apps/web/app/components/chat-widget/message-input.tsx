@@ -14,7 +14,7 @@ export function MessageInput({ onSend, isSending }: MessageInputProps) {
     const sendingRef = useRef(false);
 
     const submit = async () => {
-        if (!content || sendingRef.current) return;
+        if (!content || isSending || sendingRef.current) return;
         sendingRef.current = true;
         try {
             await onSend(content);

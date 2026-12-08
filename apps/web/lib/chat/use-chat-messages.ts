@@ -1,26 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { ChatMessageView } from "./types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChatMessageView, ConversationStatus } from "./types";
 import { getConversationMessages, sendCustomerMessage } from "./api";
 
 type MessageStatus = "idle" | "loading" | "ready" | "error";
 
-export const useChatMessages = (conversationId: string | null, enabled: boolean) => {
+export const useChatMessages = (
+    conversationId: string | null,
+    enabled: boolean,
+    onConversationStatusChange: (conversationId: string, status: ConversationStatus) => void,
+) => {
     const [messages, setMessages] = useState<ChatMessageView[]>([]);
     const [status, setStatus] = useState<MessageStatus>("idle");
     const [error, setError] = useState<string | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
     const [isSending, setIsSending] = useState(false);
+    const sendingRef = useRef(false);
 
     // Load messages from the backend
     useEffect(() => {
         if (!conversationId || !enabled) {
-            if (!conversationId) {
-                setMessages([]);
-                setStatus("idle");
-                setError(null);
-            }
             return;
         }
 
@@ -61,10 +61,15 @@ export const useChatMessages = (conversationId: string | null, enabled: boolean)
     }, []);
 
     // Send a new message
+
     const sendMessage = useCallback(
         async (content: string) => {
             if (!conversationId) {
                 throw new Error("Conversation is not initialized");
+            }
+
+            if (sendingRef.current) {
+                throw new Error("A message is already being processed");
             }
 
             const temporaryId = crypto.randomUUID();
@@ -74,29 +79,39 @@ export const useChatMessages = (conversationId: string | null, enabled: boolean)
                 conversation_id: conversationId,
                 sender_type: "customer",
                 content,
-                metadata: {},
                 created_at: new Date().toISOString(),
                 delivery_status: "sending",
             };
 
             setMessages((previous) => [...previous, optimisticMessage]);
 
+            sendingRef.current = true;
             setIsSending(true);
 
             try {
-                const savedMessage = await sendCustomerMessage(conversationId, content);
+                const result = await sendCustomerMessage(conversationId, content);
 
-                // Replace temporary message with backend response
-                setMessages((previous) =>
-                    previous.map((message) =>
+                onConversationStatusChange(conversationId, result.conversation_status);
+
+                setMessages((previous) => {
+                    const updatedMessages = previous.map((message): ChatMessageView =>
                         message.id === temporaryId
                             ? {
-                                  ...savedMessage,
+                                  ...result.customer_message,
                                   delivery_status: "sent",
                               }
                             : message,
-                    ),
-                );
+                    );
+
+                    if (result.assistant_message) {
+                        updatedMessages.push({
+                            ...result.assistant_message,
+                            delivery_status: "sent",
+                        });
+                    }
+
+                    return updatedMessages;
+                });
             } catch {
                 setMessages((previous) =>
                     previous.map((message) =>
@@ -109,15 +124,16 @@ export const useChatMessages = (conversationId: string | null, enabled: boolean)
                     ),
                 );
             } finally {
+                sendingRef.current = false;
                 setIsSending(false);
             }
         },
-        [conversationId],
+        [conversationId, onConversationStatusChange],
     );
 
     const retryMessage = useCallback(
         async (messageId: string) => {
-            if (!conversationId) return;
+            if (!conversationId || sendingRef.current) return;
 
             const failedMessage = messages.find(
                 (message) => message.id === messageId && message.delivery_status === "failed",
@@ -136,21 +152,33 @@ export const useChatMessages = (conversationId: string | null, enabled: boolean)
                 ),
             );
 
+            sendingRef.current = true;
             setIsSending(true);
 
             try {
-                const savedMessage = await sendCustomerMessage(conversationId, failedMessage.content);
+                const result = await sendCustomerMessage(conversationId, failedMessage.content);
 
-                setMessages((previous) =>
-                    previous.map((message) =>
+                onConversationStatusChange(conversationId, result.conversation_status);
+
+                setMessages((previous) => {
+                    const updatedMessages = previous.map((message): ChatMessageView =>
                         message.id === messageId
                             ? {
-                                  ...savedMessage,
+                                  ...result.customer_message,
                                   delivery_status: "sent",
                               }
                             : message,
-                    ),
-                );
+                    );
+
+                    if (result.assistant_message) {
+                        updatedMessages.push({
+                            ...result.assistant_message,
+                            delivery_status: "sent",
+                        });
+                    }
+
+                    return updatedMessages;
+                });
             } catch {
                 setMessages((previous) =>
                     previous.map((message) =>
@@ -163,16 +191,17 @@ export const useChatMessages = (conversationId: string | null, enabled: boolean)
                     ),
                 );
             } finally {
+                sendingRef.current = true;
                 setIsSending(false);
             }
         },
-        [conversationId, messages],
+        [conversationId, messages, onConversationStatusChange],
     );
 
     return {
-        messages,
-        status,
-        error,
+        messages: conversationId ? messages : [],
+        status: conversationId ? status : ("idle" as const),
+        error: conversationId ? error : null,
         reload,
         sendMessage,
         retryMessage,

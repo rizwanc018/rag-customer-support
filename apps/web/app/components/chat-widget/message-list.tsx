@@ -7,9 +7,10 @@ import type { ChatMessageView } from "@/lib/chat/types";
 interface MessageListProps {
     messages: ChatMessageView[];
     onRetry: (messageId: string) => void;
+    retryDisabled: boolean;
 }
 
-export function MessageList({ messages, onRetry }: MessageListProps) {
+export function MessageList({ messages, onRetry, retryDisabled }: MessageListProps) {
     const containerRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -27,7 +28,12 @@ export function MessageList({ messages, onRetry }: MessageListProps) {
             ) : (
                 <ul className="space-y-3">
                     {messages.map((message) => (
-                        <MessageItem key={message.id} message={message} onRetry={onRetry} />
+                        <MessageItem
+                            key={message.id}
+                            message={message}
+                            onRetry={onRetry}
+                            retryDisabled={retryDisabled}
+                        />
                     ))}
                 </ul>
             )}

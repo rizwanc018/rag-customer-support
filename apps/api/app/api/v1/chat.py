@@ -1,3 +1,4 @@
+# apps/api/app/api/v1/chat.py
 from typing import Annotated
 from uuid import UUID
 
@@ -14,7 +15,11 @@ from app.exceptions.conversation import (
     ConversationNotFoundError,
 )
 from app.schema.chat import CreateSessionResponse
-from app.schema.message import CreateMessageRequest, MessageResponse
+from app.schema.message import (
+    CreateMessageRequest,
+    CreateMessageResponse,
+    MessageResponse,
+)
 from app.services.conversation_service import ConversationService
 from app.services.message_service import MessageService
 from app.services.visitor_session_service import VisitorSessionService
@@ -84,7 +89,7 @@ async def get_conversation(
 
 @router.post(
     "/conversations/{conversation_id}/messages",
-    response_model=MessageResponse,
+    response_model=CreateMessageResponse,
     status_code=status.HTTP_201_CREATED,
 )
 async def create_message(
