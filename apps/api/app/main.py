@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from postgrest.exceptions import APIError
 
+from app.api.v1.agents import router as agent_router
 from app.api.v1.chat import router as chat_router
 from app.db.lancedb_client import create_lancedb_connection, open_knowledge_table
 from app.db.supabase import create_supabase_client
@@ -110,3 +111,4 @@ async def readiness_check(
 
 
 app.include_router(chat_router, prefix="/api/v1")
+app.include_router(agent_router, prefix="/api/v1")

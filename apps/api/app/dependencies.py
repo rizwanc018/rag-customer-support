@@ -1,7 +1,11 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Cookie, Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.db.models.agent import Agent
+from app.db.repositories.agent_repository import AgentRepository
 from app.db.repositories.conversation_repository import ConversationRepository
 from app.db.repositories.message_repository import MessageRepository
 from app.db.repositories.visitor_session_repository import (
@@ -14,7 +18,7 @@ from app.services.conversation_service import ConversationService
 from app.services.message_service import MessageService
 from app.services.rag_service import RAGService
 from app.services.visitor_session_service import VisitorSessionService
-from supabase import AsyncClient
+from supabase import AsyncClient, AuthApiError
 
 
 def get_supabase(request: Request) -> AsyncClient:
@@ -77,3 +81,52 @@ def get_embedding_service(request: Request) -> EmbeddingService:
 
 def get_retrieval_service(request: Request) -> RetrievalService:
     return request.app.state.retrieval_service
+
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+async def get_current_agent(
+    supabase: Annotated[AsyncClient, Depends(get_supabase)],
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(bearer_scheme),
+    ],
+) -> Agent:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Agent authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        response = await supabase.auth.get_user(credentials.credentials)
+    except AuthApiError as exc:
+        if exc.status not in (400, 401, 403):
+            raise
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired access token",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    if response is None or response.user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid access token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    repository = AgentRepository(supabase)
+
+    agent = await repository.get_by_id(UUID(str(response.user.id)))
+
+    if agent is None or not agent.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Agent access denied",
+        )
+
+    return agent
