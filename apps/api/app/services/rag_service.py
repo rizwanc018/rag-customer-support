@@ -44,6 +44,14 @@ class RAGService:
             name="retrieval",
             span_type="RETRIEVER",
         ) as span:
+            span.set_inputs(
+                {
+                    "query": query,
+                    "filters": dict(filters or {}),
+                    "min_price_paise": min_price_paise,
+                    "max_price_paise": max_price_paise,
+                }
+            )
             span.set_attributes(
                 {
                     "top_k": top_k,
@@ -66,6 +74,7 @@ class RAGService:
                 "retrieved_count",
                 len(retrieval_results),
             )
+            span.set_outputs(retrieval_results)
 
         with mlflow.start_span(
             name="context_construction",
@@ -75,6 +84,7 @@ class RAGService:
                 retrieval_results=retrieval_results,
                 supabase=self.supabase,
             )
+            span.set_outputs(context)
 
             span.set_attributes(
                 {
@@ -145,10 +155,20 @@ class RAGService:
             name="query_understanding",
             span_type="LLM",
         ) as span:
+            span.set_inputs(
+                {
+                    "customer_message": customer_message,
+                    "conversation_history": [
+                        message.model_dump(mode="json")
+                        for message in conversation_history
+                    ],
+                }
+            )
             understanding = await self.query_understanding_service.understand(
                 customer_message=customer_message,
                 conversation_history=conversation_history,
             )
+            span.set_outputs(understanding.model_dump(mode="json"))
 
             span.set_attributes(
                 {
@@ -233,6 +253,13 @@ class RAGService:
             name="answer_generation",
             span_type="LLM",
         ) as span:
+            span.set_inputs(
+                {
+                    "customer_message": customer_message,
+                    "context_text": context["context_text"],
+                    "allowed_references": allowed_references,
+                }
+            )
             span.set_attributes(
                 {
                     "allowed_source_count": len(allowed_references),
@@ -246,6 +273,7 @@ class RAGService:
                 allowed_references=allowed_references,
                 conversation_history=conversation_history,
             )
+            span.set_outputs(generated_answer.model_dump(mode="json"))
 
             span.set_attributes(
                 {
@@ -282,9 +310,9 @@ class RAGService:
     ) -> RAGResponse:
 
         with mlflow.start_span(
-            name="RAGService.process_message",
-            span_type="CHAIN",
+            name="RAGService.process_message", span_type="CHAIN"
         ) as span:
+            span.set_inputs({"customer_message": customer_message})
             span.set_attributes(
                 {
                     "top_k": top_k,
@@ -308,6 +336,7 @@ class RAGService:
                         conversation_history=history,
                     )
 
+                    span.set_outputs(response.model_dump(mode="json"))
                     span.set_attributes(
                         {
                             "intent": response.intent,

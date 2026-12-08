@@ -1,4 +1,5 @@
 import mlflow
+from mlflow.tracing.constant import SpanAttributeKey
 from openai.types.responses import Response
 
 # USD per 1 million tokens
@@ -30,12 +31,19 @@ def record_token_usage(response: Response) -> None:
 
     span.set_attributes(
         {
-            "llm.input_tokens": input_tokens,
-            "llm.output_tokens": output_tokens,
-            "llm.total_tokens": usage.total_tokens,
             "llm.cached_tokens": cached_tokens,
             "llm.reasoning_tokens": (usage.output_tokens_details.reasoning_tokens),
         }
+    )
+
+    # MLflow reads this key to show token counts in the trace list
+    span.set_attribute(
+        SpanAttributeKey.CHAT_USAGE,
+        {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "total_tokens": usage.total_tokens,
+        },
     )
 
     pricing = MODEL_PRICING.get(response.model)
