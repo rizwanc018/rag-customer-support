@@ -2,45 +2,68 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatMessageView, ConversationStatus } from "./types";
-import { getConversationMessages, sendCustomerMessage } from "./api";
+import { getConversation, getConversationMessages, sendCustomerMessage } from "./api";
 
 type MessageStatus = "idle" | "loading" | "ready" | "error";
 
-export const useChatMessages = (
-    conversationId: string | null,
-    enabled: boolean,
-    onConversationStatusChange: (conversationId: string, status: ConversationStatus) => void,
-) => {
+const MESSAGE_POLL_INTERVAL_MS = 3000;
+
+interface UseChatMessagesProps {
+    conversationId: string | null;
+    enabled: boolean;
+    conversationStatus: ConversationStatus | undefined;
+    onConversationStatusChange: (conversationId: string, status: ConversationStatus) => void;
+}
+
+export const useChatMessages = ({
+    conversationId,
+    enabled,
+    conversationStatus,
+    onConversationStatusChange,
+}: UseChatMessagesProps) => {
     const [messages, setMessages] = useState<ChatMessageView[]>([]);
     const [status, setStatus] = useState<MessageStatus>("idle");
     const [error, setError] = useState<string | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
     const [isSending, setIsSending] = useState(false);
+
     const sendingRef = useRef(false);
+    const messageVersionRef = useRef(0);
 
     // Load messages from the backend
     useEffect(() => {
-        if (!conversationId || !enabled) {
-            return;
-        }
+        if (!conversationId || !enabled) return;
 
         const controller = new AbortController();
 
         const loadMessages = async () => {
+            const version = messageVersionRef.current;
+
             setStatus("loading");
             setError(null);
 
             try {
+                const latestConversation = await getConversation(conversationId);
+
                 const result = await getConversationMessages(conversationId, 50, 0, controller.signal);
 
                 if (controller.signal.aborted) return;
 
-                setMessages(
-                    result.map((message) => ({
-                        ...message,
-                        delivery_status: "sent",
-                    })),
-                );
+                if (!sendingRef.current && version === messageVersionRef.current) {
+                    setMessages((previous) => [
+                        ...result.map((message): ChatMessageView => ({
+                            ...message,
+                            delivery_status: "sent",
+                        })),
+                        ...previous.filter(
+                            (message) =>
+                                message.conversation_id === conversationId &&
+                                message.delivery_status !== "sent",
+                        ),
+                    ]);
+
+                    onConversationStatusChange(conversationId, latestConversation.status);
+                }
 
                 setStatus("ready");
             } catch (error) {
@@ -54,13 +77,73 @@ export const useChatMessages = (
         void loadMessages();
 
         return () => controller.abort();
-    }, [conversationId, reloadKey, enabled]);
+    }, [conversationId, reloadKey, enabled, onConversationStatusChange]);
+
+    const shouldPoll =
+        conversationStatus === "waiting_for_human" ||
+        conversationStatus === "assigned" ||
+        conversationStatus === "human_active";
+
+    useEffect(() => {
+        if (!conversationId || !enabled || !shouldPoll || status !== "ready") {
+            return;
+        }
+
+        const controller = new AbortController();
+        let isFetching = false;
+
+        const pollMessages = async () => {
+            if (isFetching || sendingRef.current) return;
+
+            isFetching = true;
+
+            const version = messageVersionRef.current;
+
+            try {
+                const latestConversation = await getConversation(conversationId);
+
+                const result = await getConversationMessages(conversationId, 50, 0, controller.signal);
+
+                if (
+                    controller.signal.aborted ||
+                    sendingRef.current ||
+                    version !== messageVersionRef.current
+                ) {
+                    return;
+                }
+
+                setMessages((previous) => [
+                    ...result.map((message): ChatMessageView => ({
+                        ...message,
+                        delivery_status: "sent",
+                    })),
+                    ...previous.filter(
+                        (message) =>
+                            message.conversation_id === conversationId && message.delivery_status !== "sent",
+                    ),
+                ]);
+
+                onConversationStatusChange(conversationId, latestConversation.status);
+            } catch (error) {
+                if (!controller.signal.aborted) {
+                    console.warn("Chat polling failed", error);
+                }
+            } finally {
+                isFetching = false;
+            }
+        };
+
+        const intervalId = window.setInterval(() => void pollMessages(), MESSAGE_POLL_INTERVAL_MS);
+
+        return () => {
+            controller.abort();
+            window.clearInterval(intervalId);
+        };
+    }, [conversationId, enabled, shouldPoll, status, reloadKey, onConversationStatusChange]);
 
     const reload = useCallback(() => {
         setReloadKey((previous) => previous + 1);
     }, []);
-
-    // Send a new message
 
     const sendMessage = useCallback(
         async (content: string) => {
@@ -86,6 +169,7 @@ export const useChatMessages = (
             setMessages((previous) => [...previous, optimisticMessage]);
 
             sendingRef.current = true;
+            messageVersionRef.current += 1;
             setIsSending(true);
 
             try {
@@ -153,6 +237,7 @@ export const useChatMessages = (
             );
 
             sendingRef.current = true;
+            messageVersionRef.current += 1;
             setIsSending(true);
 
             try {
@@ -191,7 +276,7 @@ export const useChatMessages = (
                     ),
                 );
             } finally {
-                sendingRef.current = true;
+                sendingRef.current = false;
                 setIsSending(false);
             }
         },

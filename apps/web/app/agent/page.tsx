@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { getCurrentAgent, getWaitingConversations, getAssignedConversations } from "@/lib/agent/api";
@@ -13,25 +13,25 @@ import { ConversationList } from "./components/conversation-list";
 import { ConversationPanel } from "./components/conversation-panel";
 
 type ConversationTab = "waiting" | "assigned";
+const DASHBOARD_POLL_INTERVAL_MS = 5000;
 
 export default function AgentDashboardPage() {
     const router = useRouter();
 
     const [agent, setAgent] = useState<Agent | null>(null);
-
     const [waiting, setWaiting] = useState<AgentConversation[]>([]);
     const [assigned, setAssigned] = useState<AgentConversation[]>([]);
-
     const [activeTab, setActiveTab] = useState<ConversationTab>("waiting");
-
     const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
-
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    const loadingRef = useRef(false);
+
     const loadDashboard = useCallback(async () => {
-        setIsLoading(true);
-        setError(null);
+        if (loadingRef.current) return;
+
+        loadingRef.current = true;
 
         try {
             const currentAgent = await getCurrentAgent();
@@ -44,6 +44,7 @@ export default function AgentDashboardPage() {
             setAgent(currentAgent);
             setWaiting(waitingConversations);
             setAssigned(assignedConversations);
+            setError(null);
         } catch (error) {
             if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
                 setAgent(null);
@@ -57,13 +58,39 @@ export default function AgentDashboardPage() {
 
             setError("Unable to load the dashboard.");
         } finally {
+            loadingRef.current = false;
             setIsLoading(false);
         }
     }, [router]);
 
-    useEffect(() => {
+    const handleRefresh = () => {
+        if (loadingRef.current) return;
+
+        setIsLoading(true);
+        setError(null);
+
         void loadDashboard();
+    };
+
+    useEffect(() => {
+        const timeoutId = window.setTimeout(() => {
+            void loadDashboard();
+        }, 0);
+
+        return () => window.clearTimeout(timeoutId);
     }, [loadDashboard]);
+
+    const agentId = agent?.id;
+
+    useEffect(() => {
+        if (!agentId) return;
+
+        const intervalId = window.setInterval(() => {
+            void loadDashboard();
+        }, DASHBOARD_POLL_INTERVAL_MS);
+
+        return () => window.clearInterval(intervalId);
+    }, [agentId, loadDashboard]);
 
     const handleLogout = async () => {
         const { error } = await supabase.auth.signOut();
@@ -87,7 +114,11 @@ export default function AgentDashboardPage() {
                 <p>{error ?? (isLoading ? "Loading dashboard..." : "Redirecting...")}</p>
 
                 {error && (
-                    <button onClick={loadDashboard} className="rounded border px-4 py-2">
+                    <button
+                        onClick={handleRefresh}
+                        disabled={isLoading}
+                        className="rounded border px-4 py-2 disabled:opacity-50"
+                    >
                         Retry
                     </button>
                 )}
@@ -112,7 +143,7 @@ export default function AgentDashboardPage() {
                     <span className="text-sm">{agent.name}</span>
 
                     <button
-                        onClick={loadDashboard}
+                        onClick={handleRefresh}
                         disabled={isLoading}
                         className="rounded border px-3 py-2 disabled:opacity-50"
                     >

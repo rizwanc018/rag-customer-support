@@ -29,7 +29,12 @@ export function ChatWidget() {
         sendMessage,
         isSending,
         retryMessage,
-    } = useChatMessages(conversation?.id ?? null, isOpen && status === "ready", updateConversationStatus);
+    } = useChatMessages({
+        conversationId: conversation?.id ?? null,
+        enabled: isOpen && status === "ready",
+        conversationStatus: conversation?.status,
+        onConversationStatusChange: updateConversationStatus,
+    });
 
     const isConversationEnded = conversation?.status === "resolved" || conversation?.status === "closed";
 

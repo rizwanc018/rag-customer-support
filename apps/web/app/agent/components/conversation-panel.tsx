@@ -16,6 +16,8 @@ interface ConversationPanelProps {
     onConversationUpdated: (conversation: AgentConversation) => void;
 }
 
+const MESSAGE_POLL_INTERVAL_MS = 3000;
+
 export function ConversationPanel({ conversation, agentId, onConversationUpdated }: ConversationPanelProps) {
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -24,6 +26,11 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
+
+    const shouldPoll =
+        conversation.status === "waiting_for_human" ||
+        conversation.status === "assigned" ||
+        conversation.status === "human_active";
 
     const submittingRef = useRef(false);
     const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -37,11 +44,17 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
 
     useEffect(() => {
         const controller = new AbortController();
+        let isFetching = false;
+
         const loadMessages = async () => {
+            if (isFetching || submittingRef.current) return;
+
+            isFetching = true;
+
             try {
                 const result = await getAgentConversationMessages(conversationId, 50, 0, controller.signal);
 
-                if (!controller.signal.aborted) {
+                if (!controller.signal.aborted && !submittingRef.current) {
                     setMessages(result);
                     setError(null);
                 }
@@ -50,15 +63,28 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                     setError("Unable to load messages.");
                 }
             } finally {
+                isFetching = false;
+
                 if (!controller.signal.aborted) {
                     setIsLoading(false);
                 }
             }
         };
+
         void loadMessages();
 
-        return () => controller.abort();
-    }, [conversationId, reloadKey]);
+        const intervalId = shouldPoll
+            ? window.setInterval(() => void loadMessages(), MESSAGE_POLL_INTERVAL_MS)
+            : undefined;
+
+        return () => {
+            controller.abort();
+
+            if (intervalId !== undefined) {
+                window.clearInterval(intervalId);
+            }
+        };
+    }, [conversationId, reloadKey, shouldPoll]);
 
     const handleAssign = async () => {
         if (!canAssign || submittingRef.current) return;
@@ -139,11 +165,13 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
         setReloadKey((previous) => previous + 1);
     };
 
+    const lastMessageId = messages.at(-1)?.id;
+
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({
             behavior: "instant",
         });
-    }, [messages]);
+    }, [lastMessageId]);
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
