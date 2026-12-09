@@ -19,6 +19,11 @@ from app.retrieval.retrieval_service import RetrievalService
 from app.services.answer_generation_service import AnswerGenerationService
 from app.services.query_understanding_service import QueryUnderstandingService
 from app.services.rag_service import RAGService
+from evaluation.answer_evaluator import (
+    AnswerEvaluator,
+    calculate_correctness_score,
+    calculate_faithfulness_score,
+)
 
 from supabase import AsyncClient
 
@@ -179,6 +184,7 @@ def extract_retrieved_source_ids(
 async def evaluate_case(
     case: dict[str, Any],
     rag_service: RAGService,
+    answer_evaluator: AnswerEvaluator,
     product_mapping: dict[str, str],
     faq_mapping: dict[str, str],
     top_k: int = 5,
@@ -217,7 +223,7 @@ async def evaluate_case(
     understanding = trace_results["query_understanding"]
     retrieval_results = trace_results["retrieval_results"]
 
-    metrics = {
+    metrics: dict[str, bool | float | None] = {
         "intent_correct": evaluate_intent(
             case["expected_intent"],
             understanding["intent"],
@@ -262,6 +268,48 @@ async def evaluate_case(
 
         metrics.update(retrieval_metrics)  # type: ignore
 
+    correctness_evaluation = None
+    correctness_error = None
+
+    expected_facts = case.get("expected_facts", [])
+
+    if expected_facts:
+        try:
+            correctness_evaluation = await answer_evaluator.evaluate_correctness(
+                question=case["question"],
+                answer=response.answer,
+                expected_facts=expected_facts,
+            )
+
+            metrics["answer_correctness"] = calculate_correctness_score(
+                correctness_evaluation
+            )
+
+        except Exception as exc:  # noqa: BLE001
+            correctness_error = str(exc)
+            metrics["answer_correctness"] = None
+
+    faithfulness_evaluation = None
+    faithfulness_error = None
+
+    context = trace_results["context"]
+
+    if context and context["context_text"].strip():
+        try:
+            faithfulness_evaluation = await answer_evaluator.evaluate_faithfulness(
+                question=case["question"],
+                answer=response.answer,
+                context_text=context["context_text"],
+            )
+
+            metrics["answer_faithfulness"] = calculate_faithfulness_score(
+                faithfulness_evaluation
+            )
+
+        except Exception as exc:  # noqa: BLE001
+            faithfulness_error = str(exc)
+            metrics["answer_faithfulness"] = None
+
     return {
         "case_id": case["id"],
         "category": case["category"],
@@ -277,6 +325,18 @@ async def evaluate_case(
             "context": trace_results["context"],
             "response": response.model_dump(mode="json"),
         },
+        "correctness_evaluation": (
+            correctness_evaluation.model_dump(mode="json")
+            if correctness_evaluation is not None
+            else None
+        ),
+        "correctness_error": correctness_error,
+        "faithfulness_evaluation": (
+            faithfulness_evaluation.model_dump(mode="json")
+            if faithfulness_evaluation is not None
+            else None
+        ),
+        "faithfulness_error": faithfulness_error,
         "metrics": metrics,
     }
 
@@ -313,6 +373,12 @@ def aggregate_metrics(
             successful_cases / len(results) if results else None
         ),
         "average_latency_ms": (round(mean(latencies), 2) if latencies else None),
+        "correctness_evaluation_failures": sum(
+            result.get("correctness_error") is not None for result in results
+        ),
+        "faithfulness_evaluation_failures": sum(
+            result.get("faithfulness_error") is not None for result in results
+        ),
         "metrics": {
             name: {
                 "score": round(mean(values), 4),
@@ -367,6 +433,7 @@ def log_evaluation_to_mlflow(
                 "model": settings.OPENAI_CHAT_MODEL,
                 "top_k": top_k,
                 "dataset": DATASET_PATH.name,
+                "judge_model": settings.OPENAI_CHAT_MODEL,
             }
         )
 
@@ -375,6 +442,12 @@ def log_evaluation_to_mlflow(
                 "total_cases": summary["total_cases"],
                 "successful_cases": summary["successful_cases"],
                 "execution_failures": summary["execution_failures"],
+                "correctness_evaluation_failures": (
+                    summary["correctness_evaluation_failures"]
+                ),
+                "faithfulness_evaluation_failures": (
+                    summary["faithfulness_evaluation_failures"]
+                ),
             }
         )
 
@@ -448,6 +521,10 @@ async def main() -> None:
             openai_client=openai_client,
         )
 
+        answer_evaluator = AnswerEvaluator(
+            openai_client=openai_client,
+        )
+
         rag_service = RAGService(
             retrieval_service=retrieval_service,
             supabase=supabase,
@@ -468,6 +545,7 @@ async def main() -> None:
                 result = await evaluate_case(
                     case=case,
                     rag_service=rag_service,
+                    answer_evaluator=answer_evaluator,
                     product_mapping=product_mapping,
                     faq_mapping=faq_mapping,
                     top_k=top_k,

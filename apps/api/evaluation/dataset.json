@@ -73,7 +73,7 @@
     },
     "expected_max_price_rupees": 600,
     "expected_products": ["Men's Cotton Crew Neck T-Shirt"],
-    "expected_facts": ["Men's Cotton Crew Neck T-Shirt costs ₹499"],
+    "expected_facts": ["Men's Cotton Crew Neck T-Shirt costs ₹599"],
     "expected_human_handoff": false
   },
   {
