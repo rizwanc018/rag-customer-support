@@ -1,4 +1,3 @@
-# apps/api/app/ingestion/knowlede_sync_processor.py
 import asyncio
 import logging
 from typing import Any

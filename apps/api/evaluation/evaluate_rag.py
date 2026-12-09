@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import json
 from datetime import UTC, datetime
@@ -5,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from statistics import mean
 from time import perf_counter
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import mlflow
 from app.config import settings
@@ -28,6 +29,21 @@ from evaluation.answer_evaluator import (
 from supabase import AsyncClient
 
 DATASET_PATH = Path(__file__).parent / "dataset.json"
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Evaluate the RAG customer support pipeline."
+    )
+
+    parser.add_argument(
+        "--search-mode",
+        choices=["vector", "hybrid"],
+        default="hybrid",
+        help="Retrieval method used during evaluation.",
+    )
+
+    return parser.parse_args()
 
 
 def load_dataset() -> list[dict[str, Any]]:
@@ -75,6 +91,7 @@ def evaluate_retrieval(
         return {
             "precision": None,
             "recall": None,
+            "reciprocal_rank": None,
             "empty_retrieval_correct": not retrieved,
         }
 
@@ -82,9 +99,17 @@ def evaluate_retrieval(
 
     recall = relevant_count / len(expected)
 
+    reciprocal_rank = 0.0
+
+    for rank, source_id in enumerate(retrieved_ids, start=1):
+        if source_id in expected:
+            reciprocal_rank = 1.0 / rank
+            break
+
     return {
         "precision": precision,
         "recall": recall,
+        "reciprocal_rank": reciprocal_rank,
         "empty_retrieval_correct": None,
     }
 
@@ -395,17 +420,21 @@ RESULTS_DIR = Path(__file__).parent / "results"
 def save_results(
     results: list[dict[str, Any]],
     summary: dict[str, Any],
+    search_mode: str,
+    top_k: int,
 ) -> Path:
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f")
 
-    output_path = RESULTS_DIR / f"evaluation_{timestamp}.json"
+    output_path = RESULTS_DIR / f"evaluation_{search_mode}_{timestamp}.json"
 
     report = {
         "created_at": datetime.now(UTC).isoformat(),
         "model": settings.OPENAI_CHAT_MODEL,
+        "search_mode": search_mode,
+        "top_k": top_k,
         "summary": summary,
         "results": results,
     }
@@ -425,15 +454,17 @@ def log_evaluation_to_mlflow(
     summary: dict[str, Any],
     output_path: Path,
     top_k: int,
+    search_mode: Literal["vector", "hybrid"],
 ) -> None:
 
-    with mlflow.start_run(run_name="rag-evaluation"):
+    with mlflow.start_run(run_name=f"rag-evaluation-{search_mode}"):
         mlflow.log_params(
             {
                 "model": settings.OPENAI_CHAT_MODEL,
                 "top_k": top_k,
                 "dataset": DATASET_PATH.name,
                 "judge_model": settings.OPENAI_CHAT_MODEL,
+                "search_mode": search_mode,
             }
         )
 
@@ -473,6 +504,13 @@ def log_evaluation_to_mlflow(
 
 
 async def main() -> None:
+    args = parse_args()
+
+    search_mode = cast(
+        Literal["vector", "hybrid"],
+        args.search_mode,
+    )
+
     if not settings.MLFLOW_ENABLED:
         raise RuntimeError("MLflow must be enabled for evaluation.")
 
@@ -511,6 +549,7 @@ async def main() -> None:
         retrieval_service = RetrievalService(
             embedding_service=embedding_service,
             knowledge_table=knowledge_table,
+            search_mode=search_mode,
         )
 
         query_understanding_service = QueryUnderstandingService(
@@ -535,6 +574,7 @@ async def main() -> None:
         print(f"Running {len(dataset)} evaluation cases")
         print(f"Model: {settings.OPENAI_CHAT_MODEL}")
         print(f"Top K: {top_k}")
+        print(f"Search mode: {search_mode}")
 
         for index, case in enumerate(dataset, start=1):
             print(f"\n[{index}/{len(dataset)}] {case['id']}")
@@ -578,6 +618,8 @@ async def main() -> None:
         output_path = save_results(
             results=results,
             summary=summary,
+            search_mode=search_mode,
+            top_k=top_k,
         )
 
         print("\nEvaluation summary")
@@ -595,6 +637,7 @@ async def main() -> None:
             summary=summary,
             output_path=output_path,
             top_k=top_k,
+            search_mode=search_mode,
         )
 
     finally:

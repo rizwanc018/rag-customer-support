@@ -52,3 +52,21 @@ results = hybrid_search_knowledge(
 
 for result in format_retrieval_results(results):
     print(result)
+
+
+from app.db.lancedb_client import (
+    create_lancedb_connection,
+    open_knowledge_table,
+)
+
+db = create_lancedb_connection()
+table = open_knowledge_table(db)
+
+results = (
+    table.search("zirconpilot", query_type="fts")
+    .select(["id", "text", "_score"])
+    .limit(5)
+    .to_list()
+)
+
+print(results)

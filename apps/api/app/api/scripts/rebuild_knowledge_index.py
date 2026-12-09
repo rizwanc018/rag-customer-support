@@ -95,6 +95,16 @@ async def main() -> None:
             mode="overwrite",
         )
 
+        # Create the full-text search index.
+        print("Creating full-text search index...")
+
+        knowledge_table.create_fts_index(
+            "text",
+            replace=True,
+        )
+
+        print("Full-text search index created successfully")
+
         # 7. Verify the newly created table.
         actual_count = knowledge_table.count_rows()
 
