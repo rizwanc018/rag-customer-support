@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 from app.exceptions.rag import RetrievalError
 from app.ingestion.embedding_service import EMBEDDING_DIMENSION
+from lancedb.rerankers import RRFReranker
 
 FILTER_COLUMNS = {
     "source_type": "source_type",
@@ -135,3 +136,75 @@ def search_knowledge(
 
     except (OSError, RuntimeError) as exc:
         raise RetrievalError("LanceDB knowledge search failed.") from exc
+
+
+def hybrid_search_knowledge(
+    table,
+    query_text: str,
+    query_vector: Sequence[float],
+    top_k: int = 5,
+    filters: Mapping[str, str] | None = None,
+    min_price_paise: int | None = None,
+    max_price_paise: int | None = None,
+) -> list[dict]:
+
+    if not isinstance(query_text, str) or not query_text.strip():
+        raise ValueError("Query text cannot be empty")
+
+    if not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1:
+        raise ValueError("top_k must be a positive integer")
+
+    vector = np.asarray(query_vector, dtype=np.float32)
+
+    if vector.shape != (EMBEDDING_DIMENSION,):
+        raise ValueError(
+            f"Expected a {EMBEDDING_DIMENSION}-dimensional query vector, "
+            f"got shape {vector.shape}"
+        )
+
+    if not np.isfinite(vector).all():
+        raise ValueError("Query vector contains non-finite values")
+
+    where_clause = build_metadata_filter(
+        filters=filters,
+        min_price_paise=min_price_paise,
+        max_price_paise=max_price_paise,
+    )
+
+    try:
+        query = (
+            table.search(
+                query_type="hybrid",
+                vector_column_name="vector",
+            )
+            .vector(vector)
+            .text(query_text)
+            .distance_type("cosine")
+        )
+
+        if where_clause:
+            query = query.where(
+                where_clause,
+                prefilter=True,
+            )
+
+        return (
+            query.limit(top_k)
+            .select(
+                [
+                    "id",
+                    "source_id",
+                    "source_type",
+                    "chunk_index",
+                    "text",
+                    "category",
+                    "price_paise",
+                    "attributes",
+                ]
+            )
+            .rerank(RRFReranker(return_score="all"))
+            .to_list()
+        )
+
+    except (OSError, RuntimeError) as exc:
+        raise RetrievalError("LanceDB hybrid knowledge search failed.") from exc

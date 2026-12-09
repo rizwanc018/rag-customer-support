@@ -9,7 +9,10 @@ class RAGSource(BaseModel):
     reference: str
     source_id: UUID
     source_type: Literal["product", "faq"]
-    distance: float
+
+    distance: float | None = None
+    fts_score: float | None = None
+    relevance_score: float | None = None
 
 
 class RAGResponse(BaseModel):

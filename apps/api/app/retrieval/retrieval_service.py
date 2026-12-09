@@ -1,11 +1,15 @@
 from collections.abc import Mapping
+from typing import Literal
 
 import mlflow
 from app.exceptions.embedding import EmbeddingError
 from app.exceptions.rag import RetrievalError
 from app.ingestion.embedding_service import EmbeddingService
 from app.retrieval.result_formatter import format_retrieval_results
-from app.retrieval.vector_search import search_knowledge
+from app.retrieval.vector_search import (
+    hybrid_search_knowledge,
+    search_knowledge,
+)
 
 
 class RetrievalService:
@@ -13,9 +17,14 @@ class RetrievalService:
         self,
         embedding_service: EmbeddingService,
         knowledge_table,
+        search_mode: Literal["vector", "hybrid"] = "hybrid",
     ) -> None:
+        if search_mode not in ("vector", "hybrid"):
+            raise ValueError("Unsupported search mode")
+
         self.embedding_service = embedding_service
         self.knowledge_table = knowledge_table
+        self.search_mode = search_mode
 
     def retrieve(
         self,
@@ -42,19 +51,32 @@ class RetrievalService:
             )
 
         with mlflow.start_span(
-            name="vector_search",
+            name=f"{self.search_mode}_search",
             span_type="RETRIEVER",
         ) as span:
             span.set_attribute("top_k", top_k)
+            span.set_attribute("search_mode", self.search_mode)
 
-            raw_results = search_knowledge(
-                table=self.knowledge_table,
-                query_vector=query_vector,
-                top_k=top_k,
-                filters=filters,
-                min_price_paise=min_price_paise,
-                max_price_paise=max_price_paise,
-            )
+            if self.search_mode == "hybrid":
+                raw_results = hybrid_search_knowledge(
+                    table=self.knowledge_table,
+                    query_text=query,
+                    query_vector=query_vector,
+                    top_k=top_k,
+                    filters=filters,
+                    min_price_paise=min_price_paise,
+                    max_price_paise=max_price_paise,
+                )
+
+            else:
+                raw_results = search_knowledge(
+                    table=self.knowledge_table,
+                    query_vector=query_vector,
+                    top_k=top_k,
+                    filters=filters,
+                    min_price_paise=min_price_paise,
+                    max_price_paise=max_price_paise,
+                )
 
             span.set_attribute(
                 "result_count",

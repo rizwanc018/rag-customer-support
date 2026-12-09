@@ -71,7 +71,9 @@ async def build_context(
                 "reference": reference,
                 "source_id": result["source_id"],
                 "source_type": result["source_type"],
-                "distance": result["distance"],
+                "distance": result.get("distance"),
+                "fts_score": result.get("fts_score"),
+                "relevance_score": result.get("relevance_score"),
             }
         )
 
