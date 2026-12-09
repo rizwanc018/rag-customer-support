@@ -193,8 +193,8 @@ class RAGService:
             return RAGResponse(
                 intent=understanding.intent,
                 answer=(
-                    "Your request has been forwarded."
-                    "Our customer service agent will contact you soon"
+                    "I'll connect you with a human support agent. "
+                    "Please wait for an agent to join this chat."
                 ),
                 needs_human_handoff=True,
                 handoff_reason="Customer explicitly requested human assistance.",

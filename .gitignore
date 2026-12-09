@@ -36,3 +36,7 @@ architecture.md
 workflow.md
 cookies.txt
 checklist.md
+
+# Eval results
+apps/api/evaluation/results/*
+!apps/api/evaluation/results/.gitkeep
