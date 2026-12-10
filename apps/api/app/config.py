@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -8,7 +9,11 @@ ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 
 class Settings(BaseSettings):
-    APP_ENV: str = "development"
+    APP_ENV: Literal["development", "production"] = "development"
+
+    ALLOWED_ORIGINS: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000"],
+    )
 
     SUPABASE_URL: AnyHttpUrl
     SUPABASE_SECRET_KEY: SecretStr

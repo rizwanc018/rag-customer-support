@@ -1,4 +1,3 @@
-# apps/api/app/api/v1/chat.py
 from typing import Annotated
 from uuid import UUID
 
