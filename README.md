@@ -1,51 +1,63 @@
 # RAG Customer Support
 
-A customer support assistant built on retrieval-augmented generation (RAG). The assistant answers customer questions using your own support content (help articles, FAQs, policies) instead of relying only on what the language model already knows.
+A customer support assistant built on retrieval-augmented generation (RAG). The assistant answers customer questions using your own support content (products and FAQs) instead of relying only on what the language model already knows.
 
 The repository is a monorepo with two apps:
 
 | App | Path | Description |
 | --- | --- | --- |
-| Web | [apps/web](apps/web) | Next.js frontend for the support chat interface |
-| API | [apps/api](apps/api) | FastAPI backend for retrieval and answer generation |
+| Web | [apps/web](apps/web) | Next.js frontend with the chat widget and agent dashboard |
+| API | [apps/api](apps/api) | FastAPI backend for retrieval, answer generation and conversations |
 
-> **Status:** early setup. The API currently exposes a health check endpoint, and the frontend is the default Next.js starter page.
+## Features
 
-## Technology stack
+- Chat widget for visitors
+- Agent login and dashboard for handling conversations
+- Query understanding with metadata filters
+- Hybrid search (vector + full-text) with cross-encoder reranking
+- Answer generation with conversation history and fallback handling
+- RAG evaluation script and MLflow tracing
+
+## How it works
+
+```
+Question
+  → Query understanding   (search query + metadata filters)
+  → Hybrid search         (vector + full-text in LanceDB)
+  → Reranking             (cross-encoder, low scores are dropped)
+  → Answer generation     (OpenAI, with conversation history)
+```
+
+Products and FAQs are stored in Supabase and indexed into LanceDB for search.
+
+## Tech stack
 
 **Frontend**
 
 - [Next.js](https://nextjs.org/) 16 (App Router) with React 19
 - TypeScript
 - Tailwind CSS 4
-- ESLint
 - pnpm workspaces
 
 **Backend**
 
 - Python 3.13
 - [FastAPI](https://fastapi.tiangolo.com/) with Uvicorn
-- Pydantic Settings
+- [OpenAI](https://platform.openai.com/) for query understanding and answer generation
+- [sentence-transformers](https://sbert.net/) for embeddings (`BAAI/bge-base-en-v1.5`) and reranking (`cross-encoder/ms-marco-MiniLM-L6-v2`)
+- [LanceDB](https://lancedb.com/) for vector and full-text search
+- [Supabase](https://supabase.com/) for the database and agent authentication
+- [MLflow](https://mlflow.org/) for tracing
 - [uv](https://docs.astral.sh/uv/) for dependency management
-- pytest
-
-**Planned services** (configured in [apps/api/.env.example](apps/api/.env.example))
-
-- OpenAI: chat and embedding models
-- LanceDB: vector store
-- Supabase: database
-- MLflow: experiment tracking
-
-**CI**
-
-- GitHub Actions ([.github/workflows/ci.yaml](.github/workflows/ci.yaml)): lints and builds the frontend, runs the backend tests
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) 26 (the version used in CI)
+- [Node.js](https://nodejs.org/) 26
 - [pnpm](https://pnpm.io/) 10 or later
 - [Python](https://www.python.org/) 3.13
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- A [Supabase](https://supabase.com/) project and the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started)
+- An [OpenAI API key](https://platform.openai.com/api-keys)
 
 ## Installation
 
@@ -56,108 +68,110 @@ The repository is a monorepo with two apps:
    cd rag-customer-support
    ```
 
-2. Install the frontend dependencies from the repository root:
+2. Install the dependencies:
 
    ```bash
    pnpm install
+   cd apps/api && uv sync && cd ../..
    ```
 
-3. Install the backend dependencies:
-
-   ```bash
-   cd apps/api
-   uv sync
-   cd ../..
-   ```
-
-4. Create your local environment files (see [Environment variables](#environment-variables)):
+3. Create your environment files:
 
    ```bash
    cp apps/web/.env.example apps/web/.env.local
    cp apps/api/.env.example apps/api/.env
    ```
 
-## Running the frontend
+   Fill in your Supabase and OpenAI keys, and set `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000` in `apps/web/.env.local`.
 
-From the repository root:
+4. Set up the database. This applies the [migrations](supabase/migrations) and loads the sample products and FAQs from [seed.sql](supabase/seed.sql):
+
+   ```bash
+   supabase login
+   supabase link --project-ref <your-project-ref>
+   supabase db push --include-seed
+   ```
+
+5. To use the agent dashboard, create a user under **Authentication** in the Supabase dashboard, then add that user as an agent in the SQL editor:
+
+   ```sql
+   insert into public.agents (id, name)
+   values ('<auth-user-id>', 'Agent name');
+   ```
+
+## Build the knowledge index
+
+The API needs a search index and will not start without one. Build it from `apps/api`:
 
 ```bash
-pnpm dev:web
+cd apps/api
+uv run python -m app.api.scripts.rebuild_knowledge_index
 ```
 
-The app runs at [http://localhost:3000](http://localhost:3000).
+This reads the active products and FAQs from Supabase, generates embeddings, and creates the LanceDB table with its full-text index. The first run downloads the embedding model.
 
-Other frontend commands:
+After you add, edit or delete products or FAQs, apply the pending changes to the index:
 
 ```bash
-pnpm build:web   # production build
-pnpm lint:web    # run ESLint
+uv run python -m app.api.scripts.sync_knowledge
 ```
 
-## Running the backend
+Each run processes up to 10 changes.
 
-From `apps/api`:
+To recreate only the full-text index:
+
+```bash
+uv run python -m app.api.scripts.create_fts_index
+```
+
+## Running the app
+
+Start the backend and frontend in separate terminals.
+
+**Backend**
 
 ```bash
 cd apps/api
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
-The API runs at [http://localhost:8000](http://localhost:8000).
+- API: [http://localhost:8000](http://localhost:8000)
+- API docs: [http://localhost:8000/docs](http://localhost:8000/docs)
+- Liveness check: [http://localhost:8000/health/live](http://localhost:8000/health/live)
+- Readiness check (includes the database connection): [http://localhost:8000/health/ready](http://localhost:8000/health/ready)
 
-- Health check: [http://localhost:8000/health/live](http://localhost:8000/health/live)
-- Interactive API docs: [http://localhost:8000/docs](http://localhost:8000/docs)
-
-## Environment variables
-
-Environment files are ignored by git. Only the `.env.example` templates are committed, so never commit real keys.
-
-### Frontend: `apps/web/.env.local`
-
-| Variable | Description | Example |
-| --- | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | Base URL of the backend API. It is visible in the browser, so do not put secrets here. | `http://localhost:8000` |
-
-### Backend: `apps/api/.env`
-
-| Variable | Description | Default / example |
-| --- | --- | --- |
-| `APP_ENV` | Runtime environment | `development` |
-| `API_HOST` | Host the API binds to | `0.0.0.0` |
-| `API_PORT` | Port the API listens on | `8000` |
-| `OPENAI_API_KEY` | OpenAI API key | — |
-| `OPENAI_CHAT_MODEL` | Model used to generate answers | — |
-| `EMBEDDING_MODEL` | Model used to embed documents and queries | — |
-| `SUPABASE_URL` | Supabase project URL | — |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key. Use it on the server only. | — |
-| `LANCEDB_URI` | Location of the LanceDB vector store | `./data/lancedb` |
-| `MLFLOW_TRACKING_URI` | MLflow tracking server URL | — |
-| `ALLOWED_ORIGINS` | Origins allowed by CORS | `http://localhost:3000` |
-
-> **Note:** The API does not read these variables yet. CORS origins are currently set in [apps/api/app/main.py](apps/api/app/main.py), and the server port is set by the `uvicorn` command.
-
-## Testing
-
-### Backend
-
-From `apps/api`:
+**Frontend** (from the repository root)
 
 ```bash
-cd apps/api
-uv run pytest
+pnpm dev:web
 ```
 
-Tests live in [apps/api/tests](apps/api/tests).
+- App: [http://localhost:3000](http://localhost:3000)
+- Agent login: [http://localhost:3000/agent/login](http://localhost:3000/agent/login)
 
-### Frontend
+## MLflow tracing (optional)
 
-There is no frontend test suite yet. Lint and build checks are run in CI:
+MLflow records a trace of each RAG request, so you can inspect what was retrieved and generated. It is disabled by default.
 
-```bash
-pnpm lint:web
-pnpm build:web
-```
+1. Start the MLflow server in a separate terminal:
 
-### Continuous integration
+   ```bash
+   cd apps/api
+   mkdir -p app/data/mlflow
+   uv run mlflow server \
+     --backend-store-uri sqlite:///app/data/mlflow/mlflow.db \
+     --artifacts-destination ./app/data/mlflow/artifacts \
+     --host 127.0.0.1 \
+     --port 5000 \
+     --workers 1
+   ```
 
-Every push and pull request to `main` runs the same checks in GitHub Actions: frontend lint and build, then backend tests.
+2. Enable it in `apps/api/.env`:
+
+   ```bash
+   MLFLOW_ENABLED=true
+   MLFLOW_TRACKING_URI=http://127.0.0.1:5000
+   MLFLOW_EXPERIMENT_NAME=rag-customer-support
+   ```
+
+3. Restart the backend, then open [http://127.0.0.1:5000](http://127.0.0.1:5000) and select the `rag-customer-support` experiment. Traces appear after you send a message in the chat.
