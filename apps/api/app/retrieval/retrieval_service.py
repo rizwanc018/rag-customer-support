@@ -20,6 +20,7 @@ class RetrievalService:
         knowledge_table,
         search_mode: Literal["vector", "hybrid"] = "hybrid",
         reranking_service: RerankingService | None = None,
+        rerank_score_threshold: float | None = None,
     ) -> None:
         if search_mode not in ("vector", "hybrid"):
             raise ValueError("Unsupported search mode")
@@ -28,6 +29,7 @@ class RetrievalService:
         self.knowledge_table = knowledge_table
         self.search_mode = search_mode
         self.reranking_service = reranking_service
+        self.rerank_score_threshold = rerank_score_threshold
 
     def retrieve(
         self,
@@ -92,5 +94,25 @@ class RetrievalService:
 
                 span.set_attribute("result_count", len(results))
                 span.set_outputs(results)
+
+                if (
+                    self.reranking_service is not None
+                    and self.rerank_score_threshold is not None
+                    and results
+                ):
+                    with mlflow.start_span(
+                        name="relevance_filtering", span_type="CHAIN"
+                    ) as span:
+                        span.set_attribute("threshold", self.rerank_score_threshold)
+                        span.set_attribute("candidate_count", len(results))
+
+                        results = [
+                            result
+                            for result in results
+                            if result["rerank_score"] >= self.rerank_score_threshold
+                        ]
+
+                        span.set_attribute("result_count", len(results))
+                        span.set_outputs(results)
 
         return results

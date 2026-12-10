@@ -8,6 +8,7 @@ from postgrest.exceptions import APIError
 
 from app.api.v1.agents import router as agent_router
 from app.api.v1.chat import router as chat_router
+from app.config import settings
 from app.db.lancedb_client import create_lancedb_connection, open_knowledge_table
 from app.db.supabase import create_supabase_client
 from app.dependencies import get_supabase
@@ -53,6 +54,7 @@ async def lifespan(app: FastAPI):
             knowledge_table=knowledge_table,
             search_mode="hybrid",
             reranking_service=reranking_service,
+            rerank_score_threshold=settings.RERANK_SCORE_THRESHOLD,
         )
         app.state.retrieval_service = retrieval_service
 

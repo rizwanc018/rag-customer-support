@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     MLFLOW_TRACKING_URI: str = "http://127.0.0.1:5000"
     MLFLOW_EXPERIMENT_NAME: str = "rag-customer-support"
 
+    RERANK_SCORE_THRESHOLD: float = -2.0
+
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,
         env_file_encoding="utf-8",
