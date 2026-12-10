@@ -122,8 +122,9 @@ Contextual query rewriting rules:
 Extraction rules:
 
 - For both product_search and faq intents, search_query must always contain a concise, non-empty retrieval query.
-- Extract every explicitly mentioned metadata attribute independently.
-- Do not skip an attribute just because another attribute was extracted.
+- Extract each distinct metadata attribute mentioned by the customer.
+- Do not map a single attribute mention to multiple metadata fields.
+- When a value is allowed in multiple metadata fields, select the most appropriate field based on the product type and context.
 - Map metadata values only to the allowed catalog values.
 - If a value cannot be mapped confidently, leave its filter null.
 - Even when a metadata filter is null, preserve the customer's original description in search_query.
