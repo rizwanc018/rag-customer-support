@@ -1,0 +1,39 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+
+# Development caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Git
+.git/
+.gitignore
+
+# Tests and evaluation
+tests/
+evaluation/
+
+# Local application data
+data/
+app/data/
+
+# Logs
+*.log
+
+# Build artifacts
+build/
+dist/
+*.egg-info/

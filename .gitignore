@@ -40,3 +40,5 @@ checklist.md
 # Eval results
 apps/api/evaluation/results/*
 !apps/api/evaluation/results/.gitkeep
+
+docker-run.md
