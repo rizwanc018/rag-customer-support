@@ -13,6 +13,7 @@ class RAGSource(BaseModel):
     distance: float | None = None
     fts_score: float | None = None
     relevance_score: float | None = None
+    rerank_score: float | None = None
 
 
 class RAGResponse(BaseModel):

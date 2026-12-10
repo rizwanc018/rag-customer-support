@@ -74,6 +74,7 @@ async def build_context(
                 "distance": result.get("distance"),
                 "fts_score": result.get("fts_score"),
                 "relevance_score": result.get("relevance_score"),
+                "rerank_score": result.get("rerank_score"),
             }
         )
 

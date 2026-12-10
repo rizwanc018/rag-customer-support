@@ -186,4 +186,4 @@ def calculate_faithfulness_score(
 
     supported_count = sum(claim.status == "supported" for claim in evaluation.claims)
 
-    return supported_count / len(evaluation.claims)
+    return round(supported_count / len(evaluation.claims), 3)

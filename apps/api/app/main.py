@@ -14,6 +14,7 @@ from app.dependencies import get_supabase
 from app.ingestion.embedding_service import EmbeddingService
 from app.llm.openai_client import create_openai_client
 from app.observability.mflow_config import configure_mlflow
+from app.retrieval.reranking_service import RerankingService
 from app.retrieval.retrieval_service import RetrievalService
 from app.services.answer_generation_service import AnswerGenerationService
 from app.services.query_understanding_service import QueryUnderstandingService
@@ -45,8 +46,13 @@ async def lifespan(app: FastAPI):
         knowledge_table = open_knowledge_table(lancedb)
         app.state.knowledge_table = knowledge_table
 
+        reranking_service = RerankingService()
+
         retrieval_service = RetrievalService(
-            embedding_service=embedding_service, knowledge_table=knowledge_table
+            embedding_service=embedding_service,
+            knowledge_table=knowledge_table,
+            search_mode="hybrid",
+            reranking_service=reranking_service,
         )
         app.state.retrieval_service = retrieval_service
 
@@ -55,9 +61,7 @@ async def lifespan(app: FastAPI):
         )
         app.state.query_understanding_service = query_understanding_service
 
-        answer_generation_service = AnswerGenerationService(
-            openai_client=openai_client,
-        )
+        answer_generation_service = AnswerGenerationService(openai_client=openai_client)
 
         rag_service = RAGService(
             retrieval_service=retrieval_service,

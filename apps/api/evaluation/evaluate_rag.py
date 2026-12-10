@@ -16,6 +16,7 @@ from app.ingestion.embedding_service import EmbeddingService
 from app.llm.openai_client import create_openai_client
 from app.llm.schemas.conversation_history import ConversationMessage
 from app.observability.mflow_config import configure_mlflow
+from app.retrieval.reranking_service import RerankingService
 from app.retrieval.retrieval_service import RetrievalService
 from app.services.answer_generation_service import AnswerGenerationService
 from app.services.query_understanding_service import QueryUnderstandingService
@@ -41,6 +42,12 @@ def parse_args() -> argparse.Namespace:
         choices=["vector", "hybrid"],
         default="hybrid",
         help="Retrieval method used during evaluation.",
+    )
+
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="Enable cross-encoder reranking.",
     )
 
     return parser.parse_args()
@@ -422,19 +429,20 @@ def save_results(
     summary: dict[str, Any],
     search_mode: str,
     top_k: int,
+    rerank_enabled: bool,
 ) -> Path:
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-
     timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f")
-
-    output_path = RESULTS_DIR / f"evaluation_{search_mode}_{timestamp}.json"
+    mode_name = f"{search_mode}_reranked" if rerank_enabled else search_mode
+    output_path = RESULTS_DIR / f"evaluation_{mode_name}_{timestamp}.json"
 
     report = {
         "created_at": datetime.now(UTC).isoformat(),
         "model": settings.OPENAI_CHAT_MODEL,
         "search_mode": search_mode,
         "top_k": top_k,
+        "rerank_enabled": rerank_enabled,
         "summary": summary,
         "results": results,
     }
@@ -455,9 +463,12 @@ def log_evaluation_to_mlflow(
     output_path: Path,
     top_k: int,
     search_mode: Literal["vector", "hybrid"],
+    rerank_enabled: bool,
 ) -> None:
 
-    with mlflow.start_run(run_name=f"rag-evaluation-{search_mode}"):
+    mode_name = f"{search_mode}_reranked" if rerank_enabled else search_mode
+
+    with mlflow.start_run(run_name=f"rag-evaluation-{mode_name}"):
         mlflow.log_params(
             {
                 "model": settings.OPENAI_CHAT_MODEL,
@@ -465,6 +476,7 @@ def log_evaluation_to_mlflow(
                 "dataset": DATASET_PATH.name,
                 "judge_model": settings.OPENAI_CHAT_MODEL,
                 "search_mode": search_mode,
+                "rerank_enabled": rerank_enabled,
             }
         )
 
@@ -511,6 +523,8 @@ async def main() -> None:
         args.search_mode,
     )
 
+    rerank_enabled = args.rerank
+
     if not settings.MLFLOW_ENABLED:
         raise RuntimeError("MLflow must be enabled for evaluation.")
 
@@ -539,17 +553,16 @@ async def main() -> None:
             )
 
         openai_client = create_openai_client()
-
         embedding_service = EmbeddingService()
-
         lancedb = create_lancedb_connection()
-
         knowledge_table = open_knowledge_table(lancedb)
+        reranking_service = RerankingService() if rerank_enabled else None
 
         retrieval_service = RetrievalService(
             embedding_service=embedding_service,
             knowledge_table=knowledge_table,
             search_mode=search_mode,
+            reranking_service=reranking_service,
         )
 
         query_understanding_service = QueryUnderstandingService(
@@ -575,6 +588,7 @@ async def main() -> None:
         print(f"Model: {settings.OPENAI_CHAT_MODEL}")
         print(f"Top K: {top_k}")
         print(f"Search mode: {search_mode}")
+        print(f"Reranking enabled: {rerank_enabled}")
 
         for index, case in enumerate(dataset, start=1):
             print(f"\n[{index}/{len(dataset)}] {case['id']}")
@@ -620,6 +634,7 @@ async def main() -> None:
             summary=summary,
             search_mode=search_mode,
             top_k=top_k,
+            rerank_enabled=rerank_enabled,
         )
 
         print("\nEvaluation summary")
@@ -638,6 +653,7 @@ async def main() -> None:
             output_path=output_path,
             top_k=top_k,
             search_mode=search_mode,
+            rerank_enabled=rerank_enabled,
         )
 
     finally:
