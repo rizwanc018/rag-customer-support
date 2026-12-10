@@ -3,13 +3,7 @@ import { ApiError } from "../chat/api";
 import type { ChatMessage } from "../chat/types";
 import type { Agent, AgentConversation } from "./types";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
-
 const agentApiRequest = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
-    if (!API_BASE_URL) {
-        throw new Error("NEXT_PUBLIC_API_BASE_URL is not configured");
-    }
-
     const { data, error } = await supabase.auth.getSession();
 
     if (error || !data.session) {
@@ -21,7 +15,7 @@ const agentApiRequest = async <T>(path: string, options: RequestInit = {}): Prom
     headers.set("Content-Type", "application/json");
     headers.set("Authorization", `Bearer ${data.session.access_token}`);
 
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await fetch(path, {
         ...options,
         credentials: "omit",
         headers,
@@ -35,7 +29,6 @@ const agentApiRequest = async <T>(path: string, options: RequestInit = {}): Prom
 
     return response.json() as Promise<T>;
 };
-
 export const getCurrentAgent = () => {
     return agentApiRequest<Agent>("/api/v1/agents/me");
 };
