@@ -50,6 +50,13 @@ def parse_args() -> argparse.Namespace:
         help="Enable cross-encoder reranking.",
     )
 
+    parser.add_argument(
+        "--rerank-threshold",
+        type=float,
+        default=None,
+        help="Minimum reranking score required to retain a document.",
+    )
+
     return parser.parse_args()
 
 
@@ -430,11 +437,14 @@ def save_results(
     search_mode: str,
     top_k: int,
     rerank_enabled: bool,
+    rerank_score_threshold: float | None,
 ) -> Path:
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f")
     mode_name = f"{search_mode}_reranked" if rerank_enabled else search_mode
+    if rerank_score_threshold is not None:
+        mode_name += "_filtered"
     output_path = RESULTS_DIR / f"evaluation_{mode_name}_{timestamp}.json"
 
     report = {
@@ -443,6 +453,7 @@ def save_results(
         "search_mode": search_mode,
         "top_k": top_k,
         "rerank_enabled": rerank_enabled,
+        "rerank_score_threshold": rerank_score_threshold,
         "summary": summary,
         "results": results,
     }
@@ -464,9 +475,12 @@ def log_evaluation_to_mlflow(
     top_k: int,
     search_mode: Literal["vector", "hybrid"],
     rerank_enabled: bool,
+    rerank_score_threshold: float | None,
 ) -> None:
 
     mode_name = f"{search_mode}_reranked" if rerank_enabled else search_mode
+    if rerank_score_threshold is not None:
+        mode_name += "_filtered"
 
     with mlflow.start_run(run_name=f"rag-evaluation-{mode_name}"):
         mlflow.log_params(
@@ -477,6 +491,7 @@ def log_evaluation_to_mlflow(
                 "judge_model": settings.OPENAI_CHAT_MODEL,
                 "search_mode": search_mode,
                 "rerank_enabled": rerank_enabled,
+                "rerank_score_threshold": rerank_score_threshold,
             }
         )
 
@@ -524,6 +539,10 @@ async def main() -> None:
     )
 
     rerank_enabled = args.rerank
+    rerank_score_threshold = args.rerank_threshold
+
+    if rerank_score_threshold is not None and not rerank_enabled:
+        raise ValueError("--rerank-threshold requires --rerank.")
 
     if not settings.MLFLOW_ENABLED:
         raise RuntimeError("MLflow must be enabled for evaluation.")
@@ -563,6 +582,7 @@ async def main() -> None:
             knowledge_table=knowledge_table,
             search_mode=search_mode,
             reranking_service=reranking_service,
+            rerank_score_threshold=rerank_score_threshold,
         )
 
         query_understanding_service = QueryUnderstandingService(
@@ -589,6 +609,7 @@ async def main() -> None:
         print(f"Top K: {top_k}")
         print(f"Search mode: {search_mode}")
         print(f"Reranking enabled: {rerank_enabled}")
+        print(f"Rerank score threshold: {rerank_score_threshold}")
 
         for index, case in enumerate(dataset, start=1):
             print(f"\n[{index}/{len(dataset)}] {case['id']}")
@@ -635,6 +656,7 @@ async def main() -> None:
             search_mode=search_mode,
             top_k=top_k,
             rerank_enabled=rerank_enabled,
+            rerank_score_threshold=rerank_score_threshold,
         )
 
         print("\nEvaluation summary")
@@ -654,6 +676,7 @@ async def main() -> None:
             top_k=top_k,
             search_mode=search_mode,
             rerank_enabled=rerank_enabled,
+            rerank_score_threshold=rerank_score_threshold,
         )
 
     finally:
