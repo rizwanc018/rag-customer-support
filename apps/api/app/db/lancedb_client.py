@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 
 import lancedb
@@ -8,7 +9,7 @@ LANCEDB_URI = str(Path(__file__).resolve().parents[2] / "data" / "lancedb")
 
 
 def create_lancedb_connection():
-    return lancedb.connect(LANCEDB_URI)
+    return lancedb.connect(LANCEDB_URI, read_consistency_interval=timedelta(seconds=0))
 
 
 def get_knowledge_table(db):
