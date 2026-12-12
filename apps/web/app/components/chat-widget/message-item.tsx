@@ -12,8 +12,8 @@ export function MessageItem({ message, onRetry, retryDisabled }: MessageItemProp
     return (
         <li className={`flex ${isCustomer ? "justify-end" : "justify-start"}`}>
             <div
-                className={`max-w-[80%] rounded-lg px-3 py-2 ${
-                    isCustomer ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"
+                className={`max-w-[80%] rounded-sm px-3 py-2 ${
+                    isCustomer ? "bg-black text-stone-100" : "bg-stone-100 text-stone-900"
                 }`}
             >
                 <p className="whitespace-pre-wrap break-words">{message.content}</p>
@@ -36,7 +36,7 @@ export function MessageItem({ message, onRetry, retryDisabled }: MessageItemProp
                                     onClick={() => onRetry(message.id)}
                                     aria-label="Retry sending message"
                                     title="Retry sending message"
-                                    className="rounded p-1 hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                                    className="rounded p-1 hover:bg-stone-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
                                 >
                                     <span aria-hidden="true">↻</span>
                                 </button>

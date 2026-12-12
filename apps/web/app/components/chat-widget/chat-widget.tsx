@@ -66,12 +66,12 @@ export function ChatWidget() {
             {!isOpen && <ChatLauncher onClick={handleOpen} />}
 
             {isOpen && (
-                <div className="fixed bottom-6 right-6 z-50 flex h-[500px] w-[350px] flex-col overflow-hidden rounded-xl border bg-white shadow-2xl">
+                <div className="fixed bottom-6 right-6 z-50 flex h-[640px] max-h-[calc(100vh-3rem)] w-[420px] max-w-[calc(100vw-3rem)] flex-col overflow-hidden rounded-sm border border-stone-800 bg-white shadow-2xl">
                     {/* Header */}
-                    <div className="flex items-center justify-between bg-blue-600 px-4 py-3 text-white">
+                    <div className="flex items-center justify-between border-b border-stone-800 bg-black px-4 py-3 text-stone-100">
                         <div>
-                            <h2 className="font-semibold">Customer Support</h2>
-                            <p className="text-xs text-blue-100">
+                            <h2 className="font-serif text-lg font-medium uppercase ">Customer Support</h2>
+                            <p className="text-[10px] uppercase tracking-[0.15em] text-amber-400">
                                 {conversation
                                     ? CONVERSATION_STATUS_LABELS[conversation.status]
                                     : "We're here to help"}
@@ -83,7 +83,7 @@ export function ChatWidget() {
                                 type="button"
                                 onClick={() => void startNewConversation()}
                                 disabled={status !== "ready" || isSending || isCreatingConversation}
-                                className="rounded-md border border-blue-400 px-2 py-1 text-xs hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="rounded-sm border border-amber-500 px-2 py-1 text-[10px] uppercase tracking-[0.15em] text-amber-400 hover:bg-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 + New chat
                             </button>
@@ -92,7 +92,7 @@ export function ChatWidget() {
                                 type="button"
                                 onClick={handleClose}
                                 aria-label="Close support chat"
-                                className="rounded-md p-1 text-xl hover:bg-blue-700"
+                                className="rounded-sm p-1 text-xl text-stone-400 hover:text-amber-400"
                             >
                                 &times;
                             </button>
@@ -105,7 +105,7 @@ export function ChatWidget() {
                     )}
                     {/* Chat content */}
                     {status === "idle" || status === "initializing" || isCreatingConversation ? (
-                        <div className="flex flex-1 items-center justify-center text-sm text-gray-500">
+                        <div className="flex flex-1 items-center justify-center text-sm text-stone-500">
                             {isCreatingConversation ? "Starting new chat..." : "Initializing chat..."}{" "}
                         </div>
                     ) : status === "error" ? (
@@ -115,13 +115,13 @@ export function ChatWidget() {
                             <button
                                 type="button"
                                 onClick={() => void initialize()}
-                                className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white"
+                                className="rounded-sm bg-black px-4 py-2 text-xs uppercase tracking-[0.2em] text-amber-400 hover:bg-stone-900"
                             >
                                 Try again
                             </button>
                         </div>
                     ) : messageStatus === "loading" || messageStatus === "idle" ? (
-                        <div className="flex flex-1 items-center justify-center text-sm text-gray-500">
+                        <div className="flex flex-1 items-center justify-center text-sm text-stone-500">
                             Loading conversation...
                         </div>
                     ) : messageStatus === "error" ? (
@@ -131,7 +131,7 @@ export function ChatWidget() {
                             <button
                                 type="button"
                                 onClick={reload}
-                                className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white"
+                                className="rounded-sm bg-black px-4 py-2 text-xs uppercase tracking-[0.2em] text-amber-400 hover:bg-stone-900"
                             >
                                 Retry
                             </button>
@@ -144,12 +144,12 @@ export function ChatWidget() {
                                 retryDisabled={isSending || isConversationEnded}
                             />
                             {isSending && conversation?.status === "ai_active" && (
-                                <div role="status" className="px-4 py-2 text-xs text-gray-500">
+                                <div role="status" className="px-4 py-2 text-xs text-stone-500">
                                     AI is responding...
                                 </div>
                             )}
                             {conversation?.status === "resolved" || conversation?.status === "closed" ? (
-                                <div className="border-t p-3 text-center text-sm text-gray-500">
+                                <div className="border-t p-3 text-center text-sm text-stone-500">
                                     This chat has ended. You can start a new chat anytime.
                                 </div>
                             ) : (

@@ -40,7 +40,7 @@ export function MessageInput({ onSend, isSending }: MessageInputProps) {
     };
 
     return (
-        <form onSubmit={handleSubmit} className="flex items-end gap-2 border-t p-3">
+        <form onSubmit={handleSubmit} className="flex items-end gap-2 border-t border-stone-200 p-3">
             <textarea
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
@@ -51,12 +51,12 @@ export function MessageInput({ onSend, isSending }: MessageInputProps) {
                 aria-label="Message"
                 disabled={isSending}
                 autoFocus
-                className="field-sizing-content max-h-24 flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-blue-600 focus:outline-none"
+                className="field-sizing-content max-h-24 flex-1 resize-none rounded-sm border border-stone-300 px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-amber-600 focus:outline-none"
             />
             <button
                 type="submit"
                 disabled={!content || isSending}
-                className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-sm bg-black px-3 py-2 text-xs font-medium uppercase tracking-[0.15em] text-amber-400 transition hover:bg-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
             >
                 {isSending ? "Sending..." : "Send"}
             </button>
