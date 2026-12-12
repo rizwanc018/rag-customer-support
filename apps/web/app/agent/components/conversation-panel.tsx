@@ -175,7 +175,7 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <header className="flex items-center justify-between border-b p-4">
+            <header className="flex items-center justify-between border-b border-[#D8DCDE] p-4">
                 <div>
                     <h2 className="font-semibold">Visitor #{conversation.id.slice(0, 8)}</h2>
 
@@ -186,7 +186,7 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                     <button
                         onClick={handleAssign}
                         disabled={isLoading || isSubmitting}
-                        className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                        className="rounded bg-[#03363D] px-4 py-2 text-sm font-semibold text-white hover:bg-[#17494D] disabled:opacity-50"
                     >
                         Assign to me
                     </button>
@@ -196,7 +196,7 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                     <button
                         onClick={handleResolve}
                         disabled={isLoading || isSubmitting}
-                        className="rounded-md border px-4 py-2 text-sm disabled:opacity-50"
+                        className="rounded border border-[#D8DCDE] px-4 py-2 text-sm font-semibold hover:bg-[#F8F9F9] disabled:opacity-50"
                     >
                         Resolve
                     </button>
@@ -205,13 +205,13 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                     type="button"
                     onClick={handleRefreshMessages}
                     disabled={isLoading || isSubmitting}
-                    className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+                    className="rounded border border-[#D8DCDE] px-3 py-2 text-sm hover:bg-[#F8F9F9] disabled:opacity-50"
                 >
                     {isLoading ? "Loading..." : "Refresh messages"}
                 </button>
             </header>
             {actionError && (
-                <p role="alert" className="bg-red-50 p-3 text-sm text-red-600">
+                <p role="alert" className="bg-[#FFF0F1] p-3 text-sm text-[#CC3340]">
                     {actionError}
                 </p>
             )}
@@ -236,8 +236,8 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                             <div
                                 className={`max-w-[80%] rounded-lg p-3 ${
                                     message.sender_type === "agent"
-                                        ? "bg-blue-600 text-white"
-                                        : "bg-gray-100 text-gray-900"
+                                        ? "bg-[#03363D] text-white"
+                                        : "bg-[#F8F9F9] text-[#2F3941] border border-[#E9EBED]"
                                 }`}
                             >
                                 <p className="mb-1 text-xs font-medium opacity-70">
@@ -259,7 +259,7 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                 )}
                 <div ref={messagesEndRef} />
                 {canReply && (
-                    <form onSubmit={handleSend} className="flex items-end gap-2 border-t p-4">
+                    <form onSubmit={handleSend} className="flex items-end gap-2 border-t border-[#D8DCDE] p-4">
                         <textarea
                             value={content}
                             onChange={(event) => setContent(event.target.value)}
@@ -273,13 +273,13 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                             rows={2}
                             maxLength={5000}
                             disabled={isSubmitting}
-                            className="min-w-0 flex-1 resize-none rounded-md border p-2 text-sm"
+                            className="min-w-0 flex-1 resize-none rounded border border-[#D8DCDE] p-2 text-sm outline-none focus:border-[#1F73B7] focus:ring-[3px] focus:ring-[#1F73B7]/25"
                         />
 
                         <button
                             type="submit"
                             disabled={isSubmitting || isLoading || !!error || !content.trim()}
-                            className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                            className="rounded bg-[#03363D] px-4 py-2 text-sm font-semibold text-white hover:bg-[#17494D] disabled:opacity-50"
                         >
                             Send
                         </button>
@@ -287,7 +287,7 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                 )}
 
                 {(conversation.status === "resolved" || conversation.status === "closed") && (
-                    <p className="border-t p-4 text-center text-sm text-gray-500">
+                    <p className="border-t border-[#D8DCDE] p-4 text-center text-sm text-gray-500">
                         This conversation has ended.
                     </p>
                 )}
