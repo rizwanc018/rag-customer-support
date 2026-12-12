@@ -24,7 +24,13 @@ export function MessageList({ messages, onRetry, retryDisabled }: MessageListPro
     return (
         <div ref={containerRef} role="log" aria-label="Conversation" className="flex-1 overflow-y-auto p-4">
             {messages.length === 0 ? (
-                <div>Your conversation will appear here.</div>
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+                    <h3 className="text-base font-semibold">Hi! I'm your AI shopping assistant</h3>
+
+                    <p className="text-sm text-gray-500">
+                        Ask us about products, orders, returns, or anything else related to our store.
+                    </p>
+                </div>
             ) : (
                 <ul className="space-y-3">
                     {messages.map((message) => (

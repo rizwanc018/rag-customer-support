@@ -10,6 +10,8 @@ type ChatSessionStatus = "idle" | "initializing" | "ready" | "error";
 
 export function useChatSession() {
     const [conversation, setConversation] = useState<ConversationResponse | null>(null);
+    const [isCreatingConversation, setIsCreatingConversation] = useState(false);
+    const [freshConversationId, setFreshConversationId] = useState<string | null>(null);
 
     const [status, setStatus] = useState<ChatSessionStatus>("idle");
     const [error, setError] = useState<string | null>(null);
@@ -80,6 +82,30 @@ export function useChatSession() {
         }
     }, []);
 
+    const startNewConversation = async () => {
+        if (initializationRef.current || isCreatingConversation) {
+            return;
+        }
+
+        setIsCreatingConversation(true);
+        setError(null);
+
+        try {
+            const newConversation = await createConversationWithRecovery();
+
+            localStorage.setItem(STORAGE_KEY, newConversation.id);
+
+            setFreshConversationId(newConversation.id);
+            setConversation(newConversation);
+            setStatus("ready");
+            initializedRef.current = true;
+        } catch (error) {
+            setError(error instanceof Error ? error.message : "Failed to create a new conversation");
+        } finally {
+            setIsCreatingConversation(false);
+        }
+    };
+
     const updateConversationStatus = useCallback((conversationId: string, newStatus: ConversationStatus) => {
         setConversation((previous) => {
             if (!previous || previous.id !== conversationId) {
@@ -99,5 +125,8 @@ export function useChatSession() {
         error,
         initialize,
         updateConversationStatus,
+        startNewConversation,
+        isCreatingConversation,
+        freshConversationId,
     };
 }

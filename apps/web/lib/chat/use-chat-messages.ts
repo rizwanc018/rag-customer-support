@@ -10,6 +10,7 @@ const MESSAGE_POLL_INTERVAL_MS = 3000;
 
 interface UseChatMessagesProps {
     conversationId: string | null;
+    freshConversationId: string | null;
     enabled: boolean;
     conversationStatus: ConversationStatus | undefined;
     onConversationStatusChange: (conversationId: string, status: ConversationStatus) => void;
@@ -17,6 +18,7 @@ interface UseChatMessagesProps {
 
 export const useChatMessages = ({
     conversationId,
+    freshConversationId,
     enabled,
     conversationStatus,
     onConversationStatusChange,
@@ -29,6 +31,7 @@ export const useChatMessages = ({
 
     const sendingRef = useRef(false);
     const messageVersionRef = useRef(0);
+    const handledFreshConversationRef = useRef<string | null>(null);
 
     // Load messages from the backend
     useEffect(() => {
@@ -38,6 +41,19 @@ export const useChatMessages = ({
 
         const loadMessages = async () => {
             const version = messageVersionRef.current;
+
+            if (
+                conversationId === freshConversationId &&
+                handledFreshConversationRef.current !== conversationId
+            ) {
+                handledFreshConversationRef.current = conversationId;
+
+                setMessages([]);
+                setError(null);
+                setStatus("ready");
+
+                return;
+            }
 
             setStatus("loading");
             setError(null);
@@ -77,7 +93,7 @@ export const useChatMessages = ({
         void loadMessages();
 
         return () => controller.abort();
-    }, [conversationId, reloadKey, enabled, onConversationStatusChange]);
+    }, [conversationId, freshConversationId, reloadKey, enabled, onConversationStatusChange]);
 
     const shouldPoll =
         conversationStatus === "waiting_for_human" ||

@@ -20,7 +20,16 @@ const CONVERSATION_STATUS_LABELS: Record<ConversationStatus, string> = {
 export function ChatWidget() {
     const [isOpen, setIsOpen] = useState(false);
 
-    const { conversation, status, error, initialize, updateConversationStatus } = useChatSession();
+    const {
+        conversation,
+        status,
+        error,
+        initialize,
+        updateConversationStatus,
+        startNewConversation,
+        isCreatingConversation,
+        freshConversationId,
+    } = useChatSession();
     const {
         messages,
         status: messageStatus,
@@ -31,7 +40,8 @@ export function ChatWidget() {
         retryMessage,
     } = useChatMessages({
         conversationId: conversation?.id ?? null,
-        enabled: isOpen && status === "ready",
+        freshConversationId,
+        enabled: isOpen && status === "ready" && !isCreatingConversation,
         conversationStatus: conversation?.status,
         onConversationStatusChange: updateConversationStatus,
     });
@@ -68,20 +78,35 @@ export function ChatWidget() {
                             </p>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={handleClose}
-                            aria-label="Close support chat"
-                            className="rounded-md p-1 text-xl hover:bg-blue-700"
-                        >
-                            &times;
-                        </button>
-                    </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => void startNewConversation()}
+                                disabled={status !== "ready" || isSending || isCreatingConversation}
+                                className="rounded-md border border-blue-400 px-2 py-1 text-xs hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                + New chat
+                            </button>
 
+                            <button
+                                type="button"
+                                onClick={handleClose}
+                                aria-label="Close support chat"
+                                className="rounded-md p-1 text-xl hover:bg-blue-700"
+                            >
+                                &times;
+                            </button>
+                        </div>
+                    </div>
+                    {status === "ready" && error && (
+                        <div role="alert" className="bg-red-50 px-4 py-2 text-xs text-red-600">
+                            {error}
+                        </div>
+                    )}
                     {/* Chat content */}
-                    {status === "idle" || status === "initializing" ? (
+                    {status === "idle" || status === "initializing" || isCreatingConversation ? (
                         <div className="flex flex-1 items-center justify-center text-sm text-gray-500">
-                            Initializing chat...
+                            {isCreatingConversation ? "Starting new chat..." : "Initializing chat..."}{" "}
                         </div>
                     ) : status === "error" ? (
                         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-center">
@@ -125,7 +150,7 @@ export function ChatWidget() {
                             )}
                             {conversation?.status === "resolved" || conversation?.status === "closed" ? (
                                 <div className="border-t p-3 text-center text-sm text-gray-500">
-                                    This conversation is no longer accepting messages.
+                                    This chat has ended. You can start a new chat anytime.
                                 </div>
                             ) : (
                                 <MessageInput onSend={handleSend} isSending={isSending} />
