@@ -12,6 +12,11 @@ const BGS = [
     "from-stone-300 to-neutral-300",
 ];
 
+async function CurrentYear() {
+    "use cache";
+    return <>{new Date().getFullYear()}</>;
+}
+
 type SP = { searchParams: Promise<{ category?: string }> };
 
 async function ProductSection({ searchParams }: SP) {
@@ -150,7 +155,7 @@ export default function Home({ searchParams }: SP) {
             </section>
 
             <footer className="border-t border-stone-800 bg-black py-8 text-center text-xs uppercase tracking-[0.2em] text-stone-500">
-                © {new Date().getFullYear()} MaisonEase. All rights reserved.
+                © <CurrentYear /> MaisonEase. All rights reserved.
             </footer>
         </div>
     );
