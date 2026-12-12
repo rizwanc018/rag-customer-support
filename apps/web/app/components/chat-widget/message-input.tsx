@@ -16,11 +16,11 @@ export function MessageInput({ onSend, isSending }: MessageInputProps) {
     const submit = async () => {
         if (!content || isSending || sendingRef.current) return;
         sendingRef.current = true;
+
+        setValue("");
         try {
             await onSend(content);
-            setValue("");
         } catch {
-            // Keep the input value so the customer can retry.
             // The parent displays the error.
         } finally {
             sendingRef.current = false;

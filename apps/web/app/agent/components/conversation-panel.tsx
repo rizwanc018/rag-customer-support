@@ -263,6 +263,12 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                         <textarea
                             value={content}
                             onChange={(event) => setContent(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                                    event.preventDefault();
+                                    event.currentTarget.form?.requestSubmit();
+                                }
+                            }}
                             placeholder="Type your reply..."
                             rows={2}
                             maxLength={5000}
