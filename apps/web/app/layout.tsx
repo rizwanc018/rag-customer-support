@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
+import { CartProvider } from "./components/cart/cart-provider";
 import { ChatWidgetProvider } from "./components/chat-widget/chat-widget-provider";
 
 const geistSans = Geist({
@@ -13,6 +14,12 @@ const geistMono = Geist_Mono({
     subsets: ["latin"],
 });
 
+const serif = Cormorant_Garamond({
+    variable: "--font-serif-display",
+    subsets: ["latin"],
+    weight: ["400", "500", "600"],
+});
+
 export const metadata: Metadata = {
     title: "RAG Customer Support",
     description: "AI-powered customer support",
@@ -20,9 +27,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
     return (
-        <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+        <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${serif.variable} h-full antialiased`}>
             <body className="min-h-full flex flex-col">
-                {children}
+                <CartProvider>{children}</CartProvider>
                 <ChatWidgetProvider />
             </body>
         </html>
