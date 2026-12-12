@@ -205,9 +205,24 @@ export function ConversationPanel({ conversation, agentId, onConversationUpdated
                     type="button"
                     onClick={handleRefreshMessages}
                     disabled={isLoading || isSubmitting}
-                    className="rounded border border-[#D8DCDE] px-3 py-2 text-sm hover:bg-[#F8F9F9] disabled:opacity-50"
+                    aria-label="Refresh messages"
+                    title="Refresh messages"
+                    className="rounded border border-[#D8DCDE] p-2 hover:bg-[#F8F9F9] disabled:opacity-50"
                 >
-                    {isLoading ? "Loading..." : "Refresh messages"}
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
+                        aria-hidden="true"
+                    >
+                        <path d="M21 12a9 9 0 1 1-3-6.7" />
+                        <path d="M21 3v6h-6" />
+                    </svg>
                 </button>
             </header>
             {actionError && (
