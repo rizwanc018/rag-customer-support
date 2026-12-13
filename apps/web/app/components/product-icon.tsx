@@ -4,6 +4,7 @@ const CUSTOM_ICONS: [RegExp, string][] = [
     [/hood/i, "/icons/hoodie.png"],
     [/formal.*shoe|shoe.*formal|oxford|derby/i, "/icons/formal-shoes.png"],
     [/bottle|flask|tumbler/i, "/icons/bottle.png"],
+    [/jean|denim/i, "/icons/jeans.png"],
 ];
 
 /** Renders a custom icon where we have one, else an emoji. Sizes with the parent's font-size. */
