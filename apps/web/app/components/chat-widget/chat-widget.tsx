@@ -46,6 +46,10 @@ export function ChatWidget() {
         onConversationStatusChange: updateConversationStatus,
     });
 
+    const isStreaming = messages.some(
+        (message) => message.sender_type === "assistant" && message.delivery_status === "sending",
+    );
+
     const isConversationEnded = conversation?.status === "resolved" || conversation?.status === "closed";
 
     const handleOpen = () => {
@@ -143,8 +147,8 @@ export function ChatWidget() {
                                 onRetry={(messageId) => void retryMessage(messageId)}
                                 retryDisabled={isSending || isConversationEnded}
                             />
-                            {isSending && conversation?.status === "ai_active" && (
-                                <div role="status" className="px-4 py-2 text-xs text-stone-500">
+                            {isSending && conversation?.status === "ai_active" && !isStreaming && (
+                                <div role="status" className="px-4 py-2 text-xs text-stone-500 ">
                                     AI is responding...
                                 </div>
                             )}
@@ -153,7 +157,7 @@ export function ChatWidget() {
                                     This chat has ended. You can start a new chat anytime.
                                 </div>
                             ) : (
-                                <MessageInput onSend={handleSend} isSending={isSending} />
+                                <MessageInput onSend={handleSend} isSending={isSending} isStreaming={isStreaming} />
                             )}{" "}
                         </>
                     )}

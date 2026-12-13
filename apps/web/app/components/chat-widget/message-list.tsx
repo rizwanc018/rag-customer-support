@@ -12,6 +12,9 @@ interface MessageListProps {
 
 export function MessageList({ messages, onRetry, retryDisabled }: MessageListProps) {
     const containerRef = useRef<HTMLDivElement>(null);
+    const isStreaming = messages.some(
+        (message) => message.sender_type === "assistant" && message.delivery_status === "sending",
+    );
 
     useEffect(() => {
         const container = containerRef.current;
@@ -37,10 +40,11 @@ export function MessageList({ messages, onRetry, retryDisabled }: MessageListPro
                 <ul className="space-y-3">
                     {messages.map((message) => (
                         <MessageItem
-                            key={message.id}
+                            key={message.clientKey ?? message.id}
                             message={message}
                             onRetry={onRetry}
                             retryDisabled={retryDisabled}
+                            isStreaming={isStreaming}
                         />
                     ))}
                 </ul>

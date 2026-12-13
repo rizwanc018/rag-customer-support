@@ -7,8 +7,9 @@ const MAX_MESSAGE_LENGTH = 5000;
 interface MessageInputProps {
     onSend: (content: string) => Promise<void>;
     isSending: boolean;
+    isStreaming?: boolean;
 }
-export function MessageInput({ onSend, isSending }: MessageInputProps) {
+export function MessageInput({ onSend, isSending, isStreaming = false }: MessageInputProps) {
     const [value, setValue] = useState("");
     const content = value.trim();
     const sendingRef = useRef(false);
@@ -58,7 +59,7 @@ export function MessageInput({ onSend, isSending }: MessageInputProps) {
                 disabled={!content || isSending}
                 className="rounded-sm bg-black px-3 py-2 text-xs font-medium uppercase tracking-[0.15em] text-amber-400 transition hover:bg-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
             >
-                {isSending ? "Sending..." : "Send"}
+                {isSending && !isStreaming ? "Sending..." : "Send"}
             </button>
         </form>
     );

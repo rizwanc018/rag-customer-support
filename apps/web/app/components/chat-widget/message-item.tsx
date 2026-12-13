@@ -5,9 +5,10 @@ interface MessageItemProps {
     message: ChatMessageView;
     onRetry: (messageId: string) => void;
     retryDisabled: boolean;
+    isStreaming?: boolean;
 }
 
-export function MessageItem({ message, onRetry, retryDisabled }: MessageItemProps) {
+export function MessageItem({ message, onRetry, retryDisabled, isStreaming = false }: MessageItemProps) {
     const isCustomer = message.sender_type === "customer";
     const isAssistant = message.sender_type === "assistant";
 
@@ -54,11 +55,9 @@ export function MessageItem({ message, onRetry, retryDisabled }: MessageItemProp
 
                 {isCustomer && (
                     <div className="mt-0 flex items-center justify-end gap-1 text-[10px]">
-                        {message.delivery_status === "sending" && (
+                        {message.delivery_status === "sending" && !isStreaming && (
                             <span className="opacity-70">Sending...</span>
                         )}
-
-                        {/* {message.delivery_status === "sent" && <span className="opacity-70">Sent</span>} */}
 
                         {message.delivery_status === "failed" && (
                             <>

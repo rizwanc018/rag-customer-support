@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import UUID
 
@@ -56,7 +57,12 @@ class MessageService:
         return build_conversation_history(recent_messages)
 
     async def create_customer_message(
-        self, conversation_id: UUID, visitor_session_id: UUID, content: str
+        self,
+        conversation_id: UUID,
+        visitor_session_id: UUID,
+        content: str,
+        *,
+        on_token: Callable[[str], Awaitable[None]] | None = None,
     ) -> CreateMessageResult:
         conversation = await self.conversation_repository.get_by_id_for_visitor(
             conversation_id=conversation_id, visitor_session_id=visitor_session_id
@@ -101,6 +107,7 @@ class MessageService:
             rag_response = await self.rag_service.process_message(
                 customer_message=customer_message.content,
                 conversation_history=history,
+                on_token=on_token,
             )
 
             assistant_content = rag_response.answer

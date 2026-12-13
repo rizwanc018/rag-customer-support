@@ -34,4 +34,6 @@ export type MessageDeliveryStatus = "sending" | "sent" | "failed";
 
 export interface ChatMessageView extends ChatMessage {
     delivery_status: MessageDeliveryStatus;
+    /** Stable React key that survives the temp -> persisted id swap. */
+    clientKey?: string;
 }
