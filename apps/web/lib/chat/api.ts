@@ -74,4 +74,87 @@ export const sendCustomerMessage = (conversationId: string, content: string) => 
     );
 };
 
+export const streamCustomerMessage = async (
+    conversationId: string,
+    content: string,
+    onToken: (token: string) => void,
+): Promise<CreateMessageResponse> => {
+    const response = await fetch(
+        `/api/v1/chat/conversations/${encodeURIComponent(conversationId)}/messages?stream=true`,
+        {
+            method: "POST",
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "text/event-stream",
+            },
+            body: JSON.stringify({ content }),
+        },
+    );
+
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new ApiError(body?.detail ?? "Something went wrong", response.status);
+    }
+
+    if (!response.body) {
+        throw new Error("Streaming response body is unavailable");
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+                break;
+            }
+
+            buffer += decoder.decode(value, { stream: true });
+            let boundary: number;
+
+            while ((boundary = buffer.indexOf("\n\n")) !== -1) {
+                const rawEvent = buffer.slice(0, boundary);
+
+                buffer = buffer.slice(boundary + 2);
+                const lines = rawEvent.split("\n");
+
+                const eventType = lines
+                    .find((line) => line.startsWith("event:"))
+                    ?.slice(6)
+                    .trim();
+
+                const dataLine = lines
+                    .find((line) => line.startsWith("data:"))
+                    ?.slice(5)
+                    .trim();
+
+                if (!dataLine) {
+                    continue;
+                }
+
+                const data = JSON.parse(dataLine);
+
+                if (eventType === "token") {
+                    onToken(data.text);
+                } else if (eventType === "message_complete") {
+                    return data as CreateMessageResponse;
+                } else if (eventType === "error") {
+                    throw new ApiError(data.detail ?? "Failed to process message", data.status ?? 500);
+                }
+            }
+        }
+
+        throw new Error("Stream ended before message completion");
+    } finally {
+        try {
+            await reader.cancel();
+        } finally {
+            reader.releaseLock();
+        }
+    }
+};
+
 export { ApiError };

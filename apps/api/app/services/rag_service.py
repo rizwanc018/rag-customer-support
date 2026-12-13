@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
 import mlflow
@@ -149,6 +149,7 @@ class RAGService:
         top_k: int = 5,
         *,
         conversation_history: Sequence[ConversationMessage] = (),
+        on_token: Callable[[str], Awaitable[None]] | None = None,
     ) -> RAGResponse:
 
         with mlflow.start_span(
@@ -194,7 +195,7 @@ class RAGService:
                 intent=understanding.intent,
                 answer=(
                     "I'll connect you with a human support agent. "
-                    "Please wait for an agent to join this chat."
+                    "Please wait for our customer support agent to join this chat."
                 ),
                 needs_human_handoff=True,
                 handoff_reason="Customer explicitly requested human assistance.",
@@ -236,6 +237,7 @@ class RAGService:
             understanding=understanding,
             context=context,
             conversation_history=conversation_history,
+            on_token=on_token,
         )
 
     async def _generate_grounded_answer(
@@ -245,6 +247,7 @@ class RAGService:
         context: dict[str, Any],
         *,
         conversation_history: Sequence[ConversationMessage] = (),
+        on_token: Callable[[str], Awaitable[None]] | None = None,
     ) -> RAGResponse:
 
         allowed_references = [source["reference"] for source in context["sources"]]
@@ -272,6 +275,7 @@ class RAGService:
                 context_text=context["context_text"],
                 allowed_references=allowed_references,
                 conversation_history=conversation_history,
+                on_token=on_token,
             )
             span.set_outputs(generated_answer.model_dump(mode="json"))
 
@@ -307,6 +311,7 @@ class RAGService:
         top_k: int = 5,
         *,
         conversation_history: Sequence[ConversationMessage] = (),
+        on_token: Callable[[str], Awaitable[None]] | None = None,
     ) -> RAGResponse:
 
         with mlflow.start_span(
@@ -334,6 +339,7 @@ class RAGService:
                         customer_message=customer_message,
                         top_k=top_k,
                         conversation_history=history,
+                        on_token=on_token,
                     )
 
                     span.set_outputs(response.model_dump(mode="json"))

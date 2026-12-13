@@ -135,9 +135,14 @@ export default function AgentDashboardPage() {
     };
 
     return (
-        <main className="flex h-screen flex-col bg-white text-gray-900">
-            <header className="flex items-center justify-between border-b p-4">
-                <h1 className="text-xl font-semibold">Support Dashboard</h1>
+        <main className="flex h-screen flex-col bg-white text-[#2F3941]">
+            <header className="flex items-center justify-between bg-[#03363D] px-5 py-3 text-white">
+                <div className="flex items-center gap-2">
+                    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="currentColor">
+                        <path d="M12 8.2v14.5H0zM12 3a6 6 0 0 1-6 6 6 6 0 0 1-6-6zm2 19.7c0-3.3 2.7-6 6-6s6 2.7 6 6zm0-8.2V0h12z" />
+                    </svg>
+                    <h1 className="text-lg font-semibold">Support Dashboard</h1>
+                </div>
 
                 <div className="flex items-center gap-4">
                     <span className="text-sm">{agent.name}</span>
@@ -145,30 +150,30 @@ export default function AgentDashboardPage() {
                     <button
                         onClick={handleRefresh}
                         disabled={isLoading}
-                        className="rounded border px-3 py-2 disabled:opacity-50"
+                        className="rounded border border-white/40 px-3 py-1.5 text-sm hover:bg-white/10 disabled:opacity-50"
                     >
                         {isLoading ? "Refreshing..." : "Refresh"}
                     </button>
 
-                    <button onClick={handleLogout} className="rounded border px-3 py-2">
+                    <button onClick={handleLogout} className="rounded border border-white/40 px-3 py-1.5 text-sm hover:bg-white/10">
                         Logout
                     </button>
                 </div>
             </header>
 
             {error && (
-                <p role="alert" className="bg-red-50 p-3 text-red-600">
+                <p role="alert" className="bg-[#FFF0F1] p-3 text-[#CC3340]">
                     {error}
                 </p>
             )}
 
             <div className="flex min-h-0 flex-1">
-                <aside className="flex w-80 shrink-0 flex-col border-r">
-                    <div className="flex border-b">
+                <aside className="flex w-80 shrink-0 flex-col border-r border-[#D8DCDE] bg-[#F8F9F9]">
+                    <div className="flex border-b border-[#D8DCDE] bg-white">
                         <button
                             onClick={() => setActiveTab("waiting")}
                             className={`flex-1 p-3 ${
-                                activeTab === "waiting" ? "border-b-2 border-blue-600" : ""
+                                activeTab === "waiting" ? "border-b-2 border-[#03363D] font-semibold" : "text-[#68737D]"
                             }`}
                         >
                             Waiting ({waiting.length})
@@ -177,7 +182,7 @@ export default function AgentDashboardPage() {
                         <button
                             onClick={() => setActiveTab("assigned")}
                             className={`flex-1 p-3 ${
-                                activeTab === "assigned" ? "border-b-2 border-blue-600" : ""
+                                activeTab === "assigned" ? "border-b-2 border-[#03363D] font-semibold" : "text-[#68737D]"
                             }`}
                         >
                             Assigned ({assigned.length})

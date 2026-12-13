@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChatMessageView, ConversationStatus } from "./types";
-import { getConversation, getConversationMessages, sendCustomerMessage } from "./api";
+import type { ChatMessageView, ConversationStatus, CreateMessageResponse } from "./types";
+import { getConversation, getConversationMessages, sendCustomerMessage, streamCustomerMessage } from "./api";
 
 type MessageStatus = "idle" | "loading" | "ready" | "error";
 
@@ -10,6 +10,7 @@ const MESSAGE_POLL_INTERVAL_MS = 3000;
 
 interface UseChatMessagesProps {
     conversationId: string | null;
+    freshConversationId: string | null;
     enabled: boolean;
     conversationStatus: ConversationStatus | undefined;
     onConversationStatusChange: (conversationId: string, status: ConversationStatus) => void;
@@ -17,6 +18,7 @@ interface UseChatMessagesProps {
 
 export const useChatMessages = ({
     conversationId,
+    freshConversationId,
     enabled,
     conversationStatus,
     onConversationStatusChange,
@@ -29,26 +31,36 @@ export const useChatMessages = ({
 
     const sendingRef = useRef(false);
     const messageVersionRef = useRef(0);
+    const handledFreshConversationRef = useRef<string | null>(null);
 
     // Load messages from the backend
     useEffect(() => {
         if (!conversationId || !enabled) return;
-
         const controller = new AbortController();
 
         const loadMessages = async () => {
             const version = messageVersionRef.current;
+
+            if (
+                conversationId === freshConversationId &&
+                handledFreshConversationRef.current !== conversationId
+            ) {
+                handledFreshConversationRef.current = conversationId;
+
+                setMessages([]);
+                setError(null);
+                setStatus("ready");
+                return;
+            }
 
             setStatus("loading");
             setError(null);
 
             try {
                 const latestConversation = await getConversation(conversationId);
-
                 const result = await getConversationMessages(conversationId, 50, 0, controller.signal);
 
                 if (controller.signal.aborted) return;
-
                 if (!sendingRef.current && version === messageVersionRef.current) {
                     setMessages((previous) => [
                         ...result.map((message): ChatMessageView => ({
@@ -61,10 +73,8 @@ export const useChatMessages = ({
                                 message.delivery_status !== "sent",
                         ),
                     ]);
-
                     onConversationStatusChange(conversationId, latestConversation.status);
                 }
-
                 setStatus("ready");
             } catch (error) {
                 if (controller.signal.aborted) return;
@@ -77,7 +87,7 @@ export const useChatMessages = ({
         void loadMessages();
 
         return () => controller.abort();
-    }, [conversationId, reloadKey, enabled, onConversationStatusChange]);
+    }, [conversationId, freshConversationId, reloadKey, enabled, onConversationStatusChange]);
 
     const shouldPoll =
         conversationStatus === "waiting_for_human" ||
@@ -145,6 +155,48 @@ export const useChatMessages = ({
         setReloadKey((previous) => previous + 1);
     }, []);
 
+    const submitMessage = useCallback(
+        async (
+            conversationId: string,
+            content: string,
+            temporaryAssistantId: string,
+        ): Promise<CreateMessageResponse> => {
+            console.log("Conversation status:", conversationStatus);
+
+            if (conversationStatus !== "ai_active") {
+                console.log("Using non-streaming API");
+
+                return sendCustomerMessage(conversationId, content);
+            }
+
+            return streamCustomerMessage(conversationId, content, (token) => {
+                setMessages((previous) => {
+                    const existingMessage = previous.find((message) => message.id === temporaryAssistantId);
+
+                    if (existingMessage) {
+                        return previous.map((message) =>
+                            message.id === temporaryAssistantId
+                                ? { ...message, content: message.content + token }
+                                : message,
+                        );
+                    }
+
+                    const assistantMessage: ChatMessageView = {
+                        id: temporaryAssistantId,
+                        conversation_id: conversationId,
+                        sender_type: "assistant",
+                        content: token,
+                        created_at: new Date().toISOString(),
+                        delivery_status: "sending",
+                    };
+
+                    return [...previous, assistantMessage];
+                });
+            });
+        },
+        [conversationStatus],
+    );
+
     const sendMessage = useCallback(
         async (content: string) => {
             if (!conversationId) {
@@ -156,6 +208,7 @@ export const useChatMessages = ({
             }
 
             const temporaryId = crypto.randomUUID();
+            const temporaryAssistantId = crypto.randomUUID();
 
             const optimisticMessage: ChatMessageView = {
                 id: temporaryId,
@@ -173,7 +226,7 @@ export const useChatMessages = ({
             setIsSending(true);
 
             try {
-                const result = await sendCustomerMessage(conversationId, content);
+                const result = await submitMessage(conversationId, content, temporaryAssistantId);
 
                 onConversationStatusChange(conversationId, result.conversation_status);
 
@@ -183,36 +236,49 @@ export const useChatMessages = ({
                             ? {
                                   ...result.customer_message,
                                   delivery_status: "sent",
+                                  clientKey: message.clientKey ?? message.id,
                               }
-                            : message,
+                            : message.id === temporaryAssistantId
+                              ? {
+                                    ...(result.assistant_message ?? message),
+                                    delivery_status: "sent",
+                                    clientKey: temporaryAssistantId,
+                                }
+                              : message,
                     );
 
-                    if (result.assistant_message) {
+                    const hasStreamed = previous.some((message) => message.id === temporaryAssistantId);
+
+                    if (result.assistant_message && !hasStreamed) {
                         updatedMessages.push({
                             ...result.assistant_message,
                             delivery_status: "sent",
                         });
                     }
 
-                    return updatedMessages;
+                    return hasStreamed && !result.assistant_message
+                        ? updatedMessages.filter((message) => message.id !== temporaryAssistantId)
+                        : updatedMessages;
                 });
             } catch {
                 setMessages((previous) =>
-                    previous.map((message) =>
-                        message.id === temporaryId
-                            ? {
-                                  ...message,
-                                  delivery_status: "failed",
-                              }
-                            : message,
-                    ),
+                    previous
+                        .filter((message) => message.id !== temporaryAssistantId)
+                        .map((message) =>
+                            message.id === temporaryId
+                                ? {
+                                      ...message,
+                                      delivery_status: "failed",
+                                  }
+                                : message,
+                        ),
                 );
             } finally {
                 sendingRef.current = false;
                 setIsSending(false);
             }
         },
-        [conversationId, onConversationStatusChange],
+        [conversationId, onConversationStatusChange, submitMessage],
     );
 
     const retryMessage = useCallback(
@@ -220,10 +286,15 @@ export const useChatMessages = ({
             if (!conversationId || sendingRef.current) return;
 
             const failedMessage = messages.find(
-                (message) => message.id === messageId && message.delivery_status === "failed",
+                (message) =>
+                    message.id === messageId &&
+                    message.conversation_id === conversationId &&
+                    message.delivery_status === "failed",
             );
 
             if (!failedMessage) return;
+
+            const temporaryAssistantId = crypto.randomUUID();
 
             setMessages((previous) =>
                 previous.map((message) =>
@@ -241,7 +312,11 @@ export const useChatMessages = ({
             setIsSending(true);
 
             try {
-                const result = await sendCustomerMessage(conversationId, failedMessage.content);
+                const result = await submitMessage(
+                    conversationId,
+                    failedMessage.content,
+                    temporaryAssistantId,
+                );
 
                 onConversationStatusChange(conversationId, result.conversation_status);
 
@@ -251,36 +326,49 @@ export const useChatMessages = ({
                             ? {
                                   ...result.customer_message,
                                   delivery_status: "sent",
+                                  clientKey: message.clientKey ?? message.id,
                               }
-                            : message,
+                            : message.id === temporaryAssistantId
+                              ? {
+                                    ...(result.assistant_message ?? message),
+                                    delivery_status: "sent",
+                                    clientKey: temporaryAssistantId,
+                                }
+                              : message,
                     );
 
-                    if (result.assistant_message) {
+                    const hasStreamed = previous.some((message) => message.id === temporaryAssistantId);
+
+                    if (result.assistant_message && !hasStreamed) {
                         updatedMessages.push({
                             ...result.assistant_message,
                             delivery_status: "sent",
                         });
                     }
 
-                    return updatedMessages;
+                    return hasStreamed && !result.assistant_message
+                        ? updatedMessages.filter((message) => message.id !== temporaryAssistantId)
+                        : updatedMessages;
                 });
             } catch {
                 setMessages((previous) =>
-                    previous.map((message) =>
-                        message.id === messageId
-                            ? {
-                                  ...message,
-                                  delivery_status: "failed",
-                              }
-                            : message,
-                    ),
+                    previous
+                        .filter((message) => message.id !== temporaryAssistantId)
+                        .map((message) =>
+                            message.id === messageId
+                                ? {
+                                      ...message,
+                                      delivery_status: "failed",
+                                  }
+                                : message,
+                        ),
                 );
             } finally {
                 sendingRef.current = false;
                 setIsSending(false);
             }
         },
-        [conversationId, messages, onConversationStatusChange],
+        [conversationId, messages, onConversationStatusChange, submitMessage],
     );
 
     return {

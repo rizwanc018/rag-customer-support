@@ -12,14 +12,14 @@ export function ConversationList({ conversations, selectedConversationId, onSele
     }
 
     return (
-        <div className="divide-y">
+        <div className="divide-y divide-[#D8DCDE]">
             {conversations.map((conversation) => (
                 <button
                     key={conversation.id}
                     type="button"
                     onClick={() => onSelect(conversation)}
-                    className={`w-full p-4 text-left hover:bg-gray-100 ${
-                        selectedConversationId === conversation.id ? "bg-blue-50" : ""
+                    className={`w-full p-4 text-left hover:bg-[#E9EBED] ${
+                        selectedConversationId === conversation.id ? "bg-white border-l-4 border-[#03363D]" : ""
                     }`}
                 >
                     <p className="font-medium">Visitor #{conversation.id.slice(0, 8)}</p>
