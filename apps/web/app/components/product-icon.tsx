@@ -11,7 +11,6 @@ const CUSTOM_ICONS: [RegExp, string][] = [
 export function ProductIcon({ name, category }: { name: string; category: string | null }) {
     const src = CUSTOM_ICONS.find(([re]) => re.test(name))?.[1];
     if (src) {
-        // eslint-disable-next-line @next/next/no-img-element
         return <img src={src} alt="" className="inline-block h-[1em] w-[1em] object-contain" />;
     }
     return <>{productEmoji(name, category)}</>;

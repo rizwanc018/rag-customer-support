@@ -33,6 +33,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from localStorage
             if (raw) setItems(JSON.parse(raw));
         } catch {
             /* ignore corrupt storage */

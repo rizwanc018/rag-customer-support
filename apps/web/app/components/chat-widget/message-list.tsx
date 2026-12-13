@@ -29,7 +29,7 @@ export function MessageList({ messages, onRetry, retryDisabled }: MessageListPro
             {messages.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
                     <h3 className="font-serif text-xl font-medium uppercase ">
-                        Hi! I'm your AI shopping assistant
+                        Hi! I&apos;m your AI shopping assistant
                     </h3>
 
                     <p className="text-sm text-stone-500">
