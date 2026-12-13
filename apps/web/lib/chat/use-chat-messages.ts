@@ -1,12 +1,37 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChatMessageView, ConversationStatus, CreateMessageResponse } from "./types";
+import type {
+    ChatMessageView,
+    ConversationStatus,
+    CreateMessageResponse,
+    StatusEvent,
+    StatusStep,
+} from "./types";
 import { getConversation, getConversationMessages, sendCustomerMessage, streamCustomerMessage } from "./api";
 
 type MessageStatus = "idle" | "loading" | "ready" | "error";
 
 const MESSAGE_POLL_INTERVAL_MS = 3000;
+
+const buildStatusLabel = (event: StatusEvent, intent: string | undefined): string => {
+    switch (event.stage) {
+        case "understanding":
+            return event.state === "done" ? "Got your question" : "Analyzing your question...";
+        case "retrieving": {
+            const subject = intent === "faq" ? "our help articles" : "products";
+
+            if (event.state === "started") return `Looking through ${subject}...`;
+
+            const count = event.count ?? 0;
+            return count > 0
+                ? `Found ${count} relevant ${count === 1 ? "result" : "results"}`
+                : "No relevant results found";
+        }
+        case "generating":
+            return "Putting your answer together...";
+    }
+};
 
 interface UseChatMessagesProps {
     conversationId: string | null;
@@ -28,6 +53,7 @@ export const useChatMessages = ({
     const [error, setError] = useState<string | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
     const [isSending, setIsSending] = useState(false);
+    const [statusSteps, setStatusSteps] = useState<StatusStep[]>([]);
 
     const sendingRef = useRef(false);
     const messageVersionRef = useRef(0);
@@ -151,6 +177,36 @@ export const useChatMessages = ({
         };
     }, [conversationId, enabled, shouldPoll, status, reloadKey, onConversationStatusChange]);
 
+    const intentRef = useRef<string | undefined>(undefined);
+
+    const handleStatus = useCallback((event: StatusEvent) => {
+        if (event.stage === "understanding" && event.state === "done") {
+            intentRef.current = event.intent;
+        }
+
+        const step: StatusStep = {
+            stage: event.stage,
+            label: buildStatusLabel(event, intentRef.current),
+            done: event.state === "done",
+        };
+
+        setStatusSteps((previous) => {
+            const index = previous.findIndex((existing) => existing.stage === step.stage);
+
+            if (index === -1) {
+                // A new stage means every earlier stage has finished.
+                return [...previous.map((existing) => ({ ...existing, done: true })), step];
+            }
+
+            return previous.map((existing, i) => (i === index ? step : existing));
+        });
+    }, []);
+
+    const resetStatus = useCallback(() => {
+        intentRef.current = undefined;
+        setStatusSteps([]);
+    }, []);
+
     const reload = useCallback(() => {
         setReloadKey((previous) => previous + 1);
     }, []);
@@ -169,32 +225,41 @@ export const useChatMessages = ({
                 return sendCustomerMessage(conversationId, content);
             }
 
-            return streamCustomerMessage(conversationId, content, (token) => {
-                setMessages((previous) => {
-                    const existingMessage = previous.find((message) => message.id === temporaryAssistantId);
+            resetStatus();
 
-                    if (existingMessage) {
-                        return previous.map((message) =>
-                            message.id === temporaryAssistantId
-                                ? { ...message, content: message.content + token }
-                                : message,
+            return streamCustomerMessage(
+                conversationId,
+                content,
+                (token) => {
+                    setMessages((previous) => {
+                        const existingMessage = previous.find(
+                            (message) => message.id === temporaryAssistantId,
                         );
-                    }
 
-                    const assistantMessage: ChatMessageView = {
-                        id: temporaryAssistantId,
-                        conversation_id: conversationId,
-                        sender_type: "assistant",
-                        content: token,
-                        created_at: new Date().toISOString(),
-                        delivery_status: "sending",
-                    };
+                        if (existingMessage) {
+                            return previous.map((message) =>
+                                message.id === temporaryAssistantId
+                                    ? { ...message, content: message.content + token }
+                                    : message,
+                            );
+                        }
 
-                    return [...previous, assistantMessage];
-                });
-            });
+                        const assistantMessage: ChatMessageView = {
+                            id: temporaryAssistantId,
+                            conversation_id: conversationId,
+                            sender_type: "assistant",
+                            content: token,
+                            created_at: new Date().toISOString(),
+                            delivery_status: "sending",
+                        };
+
+                        return [...previous, assistantMessage];
+                    });
+                },
+                handleStatus,
+            );
         },
-        [conversationStatus],
+        [conversationStatus, handleStatus, resetStatus],
     );
 
     const sendMessage = useCallback(
@@ -276,9 +341,10 @@ export const useChatMessages = ({
             } finally {
                 sendingRef.current = false;
                 setIsSending(false);
+                resetStatus();
             }
         },
-        [conversationId, onConversationStatusChange, submitMessage],
+        [conversationId, onConversationStatusChange, resetStatus, submitMessage],
     );
 
     const retryMessage = useCallback(
@@ -366,9 +432,10 @@ export const useChatMessages = ({
             } finally {
                 sendingRef.current = false;
                 setIsSending(false);
+                resetStatus();
             }
         },
-        [conversationId, messages, onConversationStatusChange, submitMessage],
+        [conversationId, messages, onConversationStatusChange, resetStatus, submitMessage],
     );
 
     return {
@@ -379,5 +446,6 @@ export const useChatMessages = ({
         sendMessage,
         retryMessage,
         isSending,
+        statusSteps,
     };
 };

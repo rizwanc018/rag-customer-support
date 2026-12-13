@@ -38,6 +38,7 @@ export function ChatWidget() {
         sendMessage,
         isSending,
         retryMessage,
+        statusSteps,
     } = useChatMessages({
         conversationId: conversation?.id ?? null,
         freshConversationId,
@@ -148,8 +149,26 @@ export function ChatWidget() {
                                 retryDisabled={isSending || isConversationEnded}
                             />
                             {isSending && conversation?.status === "ai_active" && !isStreaming && (
-                                <div role="status" className="px-4 py-2 text-xs text-stone-500 ">
-                                    AI is responding...
+                                <div role="status" className="px-4 py-2 text-xs text-stone-500">
+                                    {statusSteps.length === 0 ? (
+                                        "Sending..."
+                                    ) : (
+                                        <ul className="space-y-1">
+                                            {statusSteps.map((step) => (
+                                                <li key={step.stage} className="flex items-center gap-2">
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className={
+                                                            step.done ? "text-amber-600" : "animate-pulse"
+                                                        }
+                                                    >
+                                                        {step.done ? "✓" : "•"}
+                                                    </span>
+                                                    <span>{step.label}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
                                 </div>
                             )}
                             {conversation?.status === "resolved" || conversation?.status === "closed" ? (
@@ -157,7 +176,11 @@ export function ChatWidget() {
                                     This chat has ended. You can start a new chat anytime.
                                 </div>
                             ) : (
-                                <MessageInput onSend={handleSend} isSending={isSending} isStreaming={isStreaming} />
+                                <MessageInput
+                                    onSend={handleSend}
+                                    isSending={isSending}
+                                    isStreaming={isStreaming}
+                                />
                             )}{" "}
                         </>
                     )}

@@ -17,7 +17,7 @@ from app.llm.history import build_conversation_history
 from app.llm.schemas.conversation_history import ConversationMessage
 from app.schema.message_result import CreateMessageResult
 from app.services.rag_fallback_services import get_rag_fallback_message
-from app.services.rag_service import RAGService
+from app.services.rag_service import RAGService, StatusCallback
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +63,7 @@ class MessageService:
         content: str,
         *,
         on_token: Callable[[str], Awaitable[None]] | None = None,
+        on_status: StatusCallback | None = None,
     ) -> CreateMessageResult:
         conversation = await self.conversation_repository.get_by_id_for_visitor(
             conversation_id=conversation_id, visitor_session_id=visitor_session_id
@@ -108,6 +109,7 @@ class MessageService:
                 customer_message=customer_message.content,
                 conversation_history=history,
                 on_token=on_token,
+                on_status=on_status,
             )
 
             assistant_content = rag_response.answer

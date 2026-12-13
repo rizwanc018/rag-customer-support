@@ -34,13 +34,19 @@ export function MessageItem({ message, onRetry, retryDisabled, isStreaming = fal
                                     <ol className="mb-2 list-decimal space-y-1 pl-5 last:mb-0">{children}</ol>
                                 ),
                                 h1: ({ children }) => (
-                                    <h3 className="mb-2 font-serif text-base font-medium uppercase">{children}</h3>
+                                    <h3 className="mb-2 font-serif text-base font-medium uppercase">
+                                        {children}
+                                    </h3>
                                 ),
                                 h2: ({ children }) => (
-                                    <h3 className="mb-2 font-serif text-base font-medium uppercase">{children}</h3>
+                                    <h3 className="mb-2 font-serif text-base font-medium uppercase">
+                                        {children}
+                                    </h3>
                                 ),
                                 h3: ({ children }) => (
-                                    <h4 className="mb-1 font-serif text-sm font-medium uppercase">{children}</h4>
+                                    <h4 className="mb-1 font-serif text-sm font-medium uppercase">
+                                        {children}
+                                    </h4>
                                 ),
                                 code: ({ children }) => (
                                     <code className="rounded-sm bg-stone-200 px-1 py-0.5 font-mono text-xs">
@@ -76,9 +82,9 @@ export function MessageItem({ message, onRetry, retryDisabled, isStreaming = fal
 
                 {isCustomer && (
                     <div className="mt-0 flex items-center justify-end gap-1 text-[10px]">
-                        {message.delivery_status === "sending" && !isStreaming && (
+                        {/* {message.delivery_status === "sending" && !isStreaming && (
                             <span className="opacity-70">Sending...</span>
-                        )}
+                        )} */}
 
                         {message.delivery_status === "failed" && (
                             <>
