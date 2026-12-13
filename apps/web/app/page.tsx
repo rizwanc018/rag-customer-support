@@ -64,8 +64,8 @@ async function ProductSection({ searchParams }: SP) {
                         <div
                             className={`flex h-56 items-center justify-center overflow-hidden bg-gradient-to-br ${BGS[i % BGS.length]} text-6xl grayscale-[30%]`}
                         >
-                            <span className="transition group-hover:scale-110">
-                                <ProductIcon name={p.name} category={p.category} />
+                            <span className="flex h-full w-full items-center justify-center transition group-hover:scale-110">
+                                <ProductIcon name={p.name} category={p.category} fill />
                             </span>
                         </div>
                         <div className="flex flex-1 flex-col p-4">

@@ -31,8 +31,8 @@ export default function CartPage() {
                         <ul className="mt-10 divide-y divide-stone-200 border-y border-stone-200">
                             {items.map((i) => (
                                 <li key={i.id} className="flex items-center gap-4 py-5">
-                                    <div className="flex h-20 w-20 shrink-0 items-center justify-center bg-stone-200 text-3xl">
-                                        <ProductIcon name={i.name} category={i.category} />
+                                    <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden bg-stone-200 text-3xl">
+                                        <ProductIcon name={i.name} category={i.category} fill />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <p className="text-[10px] uppercase tracking-[0.25em] text-amber-800">
