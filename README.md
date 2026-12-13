@@ -58,6 +58,7 @@ Products and FAQs are stored in Supabase and indexed into LanceDB for search.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
 - A [Supabase](https://supabase.com/) project and the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started)
 - An [OpenAI API key](https://platform.openai.com/api-keys)
+- [Docker](https://docs.docker.com/get-docker/) with Compose (optional, to run the API and MLflow in containers)
 
 ## Installation
 
@@ -82,7 +83,7 @@ Products and FAQs are stored in Supabase and indexed into LanceDB for search.
    cp apps/api/.env.example apps/api/.env
    ```
 
-   Fill in your Supabase and OpenAI keys, and set `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000` in `apps/web/.env.local`.
+   Fill in your Supabase and OpenAI keys. In `apps/web/.env.local`, `API_BACKEND_URL` should point at the API (`http://localhost:8000` by default).
 
 4. Set up the database. This applies the [migrations](supabase/migrations) and loads the sample products and FAQs from [seed.sql](supabase/seed.sql):
 
@@ -175,3 +176,89 @@ MLflow records a trace of each RAG request, so you can inspect what was retrieve
    ```
 
 3. Restart the backend, then open [http://127.0.0.1:5000](http://127.0.0.1:5000) and select the `rag-customer-support` experiment. Traces appear after you send a message in the chat.
+
+## Running with Docker
+
+[compose.yaml](compose.yaml) runs the backend API and MLflow in containers. The frontend is not containerized, so run it with `pnpm dev:web` as described above. The API image is built from [apps/api/Dockerfile](apps/api/Dockerfile) (Python 3.13, runs as a non-root user).
+
+Complete steps 1 to 5 of [Installation](#installation) first, in particular `apps/api/.env`, which the API container reads.
+
+| Service | Port | Description |
+| --- | --- | --- |
+| `api` | `127.0.0.1:8000` | FastAPI backend |
+| `mlflow` | `127.0.0.1:5000` | MLflow tracking server |
+
+Data is kept in named volumes, so it survives container restarts and rebuilds:
+
+| Volume | Contents |
+| --- | --- |
+| `lancedb_data` | LanceDB search index |
+| `huggingface_cache` | Downloaded embedding and reranking models |
+| `mlflow_data` | MLflow database and artifacts |
+
+**1. Build the image**
+
+```bash
+docker compose build api
+```
+
+**2. Build the knowledge index**
+
+The index lives in a Docker volume, so build it inside the container (not with `uv run` on your machine):
+
+```bash
+docker compose run --rm --no-deps api python -m app.api.scripts.rebuild_knowledge_index
+```
+
+The first run downloads the embedding model into the `huggingface_cache` volume. To apply product and FAQ changes later, or to recreate the full-text index:
+
+```bash
+docker compose run --rm --no-deps api python -m app.api.scripts.sync_knowledge
+docker compose run --rm --no-deps api python -m app.api.scripts.create_fts_index
+```
+
+**3. Start the API**
+
+```bash
+docker compose up -d api
+```
+
+Check that it is running at [http://localhost:8000/health/ready](http://localhost:8000/health/ready).
+
+**4. Start MLflow (optional)**
+
+```bash
+docker compose up -d mlflow
+```
+
+Then set these in `apps/api/.env` and restart the API with `docker compose up -d api`. Inside Compose the API reaches MLflow by service name, not `127.0.0.1`:
+
+```bash
+MLFLOW_ENABLED=true
+MLFLOW_TRACKING_URI=http://mlflow:5000
+```
+
+The MLflow UI is at [http://localhost:5000](http://localhost:5000). On a remote server, reach it through an SSH tunnel instead of exposing the port:
+
+```bash
+ssh -N -L 5000:127.0.0.1:5000 <user>@<server-ip>
+```
+
+**Useful commands**
+
+```bash
+docker compose ps                      # service status
+docker compose logs -f api             # follow API logs
+docker compose up -d --build api       # rebuild and restart the API
+docker compose restart api             # restart after changing .env
+docker compose down                    # stop and remove containers (volumes are kept)
+docker compose down -v                 # also delete volumes, including the search index
+docker volume ls                       # list volumes
+docker stats                           # container resource usage
+```
+
+To check that the volumes are writable by the non-root container user:
+
+```bash
+docker compose run --rm --no-deps api ls -ld /app/data/lancedb /app/cache/huggingface
+```

@@ -111,6 +111,9 @@ async def stream_customer_message(
     async def on_token(token: str) -> None:
         await queue.put(("token", {"text": token}))
 
+    async def on_status(payload: dict) -> None:
+        await queue.put(("status", payload))
+
     async def process_message() -> None:
         try:
             result = await service.create_customer_message(
@@ -118,6 +121,7 @@ async def stream_customer_message(
                 visitor_session_id=visitor_session_id,
                 content=content,
                 on_token=on_token,
+                on_status=on_status,
             )
 
             response = CreateMessageResponse.model_validate(result.model_dump())

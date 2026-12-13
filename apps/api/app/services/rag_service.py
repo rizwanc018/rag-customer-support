@@ -17,6 +17,20 @@ from app.services.query_understanding_service import QueryUnderstandingService
 
 from supabase import AsyncClient
 
+StatusCallback = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+async def _emit_status(
+    on_status: StatusCallback | None,
+    stage: str,
+    state: str,
+    **extra: Any,
+) -> None:
+    if on_status is None:
+        return
+
+    await on_status({"stage": stage, "state": state, **extra})
+
 
 class RAGService:
     def __init__(
@@ -150,7 +164,10 @@ class RAGService:
         *,
         conversation_history: Sequence[ConversationMessage] = (),
         on_token: Callable[[str], Awaitable[None]] | None = None,
+        on_status: StatusCallback | None = None,
     ) -> RAGResponse:
+
+        await _emit_status(on_status, "understanding", "started")
 
         with mlflow.start_span(
             name="query_understanding",
@@ -181,6 +198,14 @@ class RAGService:
                 }
             )
 
+        await _emit_status(
+            on_status,
+            "understanding",
+            "done",
+            intent=understanding.intent,
+            search_query=understanding.search_query,
+        )
+
         if understanding.intent == "clarification":
             return RAGResponse(
                 intent=understanding.intent,
@@ -210,6 +235,8 @@ class RAGService:
                 ),
             )
 
+        await _emit_status(on_status, "retrieving", "started")
+
         if understanding.intent == "product_search":
             context = await self._retrieve_product_context(
                 understanding,
@@ -229,8 +256,17 @@ class RAGService:
         else:
             raise ValueError(f"Unsupported intent: {understanding.intent}")
 
+        await _emit_status(
+            on_status,
+            "retrieving",
+            "done",
+            count=len(context["sources"]),
+        )
+
         if not context["context_text"].strip():
             return self._handle_empty_context(understanding)
+
+        await _emit_status(on_status, "generating", "started")
 
         return await self._generate_grounded_answer(
             customer_message=customer_message,
@@ -312,6 +348,7 @@ class RAGService:
         *,
         conversation_history: Sequence[ConversationMessage] = (),
         on_token: Callable[[str], Awaitable[None]] | None = None,
+        on_status: StatusCallback | None = None,
     ) -> RAGResponse:
 
         with mlflow.start_span(
@@ -340,6 +377,7 @@ class RAGService:
                         top_k=top_k,
                         conversation_history=history,
                         on_token=on_token,
+                        on_status=on_status,
                     )
 
                     span.set_outputs(response.model_dump(mode="json"))

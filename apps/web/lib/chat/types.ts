@@ -37,3 +37,19 @@ export interface ChatMessageView extends ChatMessage {
     /** Stable React key that survives the temp -> persisted id swap. */
     clientKey?: string;
 }
+
+export type StatusStage = "understanding" | "retrieving" | "generating";
+
+export interface StatusEvent {
+    stage: StatusStage;
+    state: "started" | "done";
+    intent?: string;
+    search_query?: string | null;
+    count?: number;
+}
+
+export interface StatusStep {
+    stage: StatusStage;
+    label: string;
+    done: boolean;
+}

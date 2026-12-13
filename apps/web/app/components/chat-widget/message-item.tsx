@@ -15,8 +15,10 @@ export function MessageItem({ message, onRetry, retryDisabled, isStreaming = fal
     return (
         <li className={`flex ${isCustomer ? "justify-end" : "justify-start"}`}>
             <div
-                className={`max-w-[80%] rounded-sm px-3 py-2 ${
-                    isCustomer ? "bg-black text-stone-100" : "bg-stone-100 text-stone-900"
+                className={`max-w-[80%] rounded-sm px-3 py-2 text-sm leading-relaxed ${
+                    isCustomer
+                        ? "bg-black text-stone-100"
+                        : "border border-stone-200 border-l-2 border-l-amber-500 bg-stone-50 text-stone-900"
                 }`}
             >
                 {isAssistant ? (
@@ -31,6 +33,31 @@ export function MessageItem({ message, onRetry, retryDisabled, isStreaming = fal
                                 ol: ({ children }) => (
                                     <ol className="mb-2 list-decimal space-y-1 pl-5 last:mb-0">{children}</ol>
                                 ),
+                                h1: ({ children }) => (
+                                    <h3 className="mb-2 font-serif text-base font-medium uppercase">
+                                        {children}
+                                    </h3>
+                                ),
+                                h2: ({ children }) => (
+                                    <h3 className="mb-2 font-serif text-base font-medium uppercase">
+                                        {children}
+                                    </h3>
+                                ),
+                                h3: ({ children }) => (
+                                    <h4 className="mb-1 font-serif text-sm font-medium uppercase">
+                                        {children}
+                                    </h4>
+                                ),
+                                code: ({ children }) => (
+                                    <code className="rounded-sm bg-stone-200 px-1 py-0.5 font-mono text-xs">
+                                        {children}
+                                    </code>
+                                ),
+                                blockquote: ({ children }) => (
+                                    <blockquote className="mb-2 border-l-2 border-stone-400 pl-3 text-stone-600 last:mb-0">
+                                        {children}
+                                    </blockquote>
+                                ),
                                 strong: ({ children }) => (
                                     <strong className="font-semibold">{children}</strong>
                                 ),
@@ -39,7 +66,7 @@ export function MessageItem({ message, onRetry, retryDisabled, isStreaming = fal
                                         href={href}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="text-blue-600 underline"
+                                        className="font-medium text-amber-700 underline underline-offset-2 hover:text-amber-600"
                                     >
                                         {children}
                                     </a>
@@ -55,9 +82,9 @@ export function MessageItem({ message, onRetry, retryDisabled, isStreaming = fal
 
                 {isCustomer && (
                     <div className="mt-0 flex items-center justify-end gap-1 text-[10px]">
-                        {message.delivery_status === "sending" && !isStreaming && (
+                        {/* {message.delivery_status === "sending" && !isStreaming && (
                             <span className="opacity-70">Sending...</span>
-                        )}
+                        )} */}
 
                         {message.delivery_status === "failed" && (
                             <>

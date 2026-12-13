@@ -2,6 +2,7 @@ import type {
     ChatMessage,
     ConversationResponse,
     CreateMessageResponse,
+    StatusEvent,
     VisitorSessionResponse,
 } from "./types";
 
@@ -78,6 +79,7 @@ export const streamCustomerMessage = async (
     conversationId: string,
     content: string,
     onToken: (token: string) => void,
+    onStatus?: (status: StatusEvent) => void,
 ): Promise<CreateMessageResponse> => {
     const response = await fetch(
         `/api/v1/chat/conversations/${encodeURIComponent(conversationId)}/messages?stream=true`,
@@ -139,6 +141,8 @@ export const streamCustomerMessage = async (
 
                 if (eventType === "token") {
                     onToken(data.text);
+                } else if (eventType === "status") {
+                    onStatus?.(data as StatusEvent);
                 } else if (eventType === "message_complete") {
                     return data as CreateMessageResponse;
                 } else if (eventType === "error") {

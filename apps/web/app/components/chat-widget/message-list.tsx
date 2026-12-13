@@ -16,16 +16,27 @@ export function MessageList({ messages, onRetry, retryDisabled }: MessageListPro
         (message) => message.sender_type === "assistant" && message.delivery_status === "sending",
     );
 
-    useEffect(() => {
+    const stickToBottomRef = useRef(true);
+
+    const handleScroll = () => {
         const container = containerRef.current;
 
         if (container) {
+            stickToBottomRef.current =
+                container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+        }
+    };
+
+    useEffect(() => {
+        const container = containerRef.current;
+
+        if (container && stickToBottomRef.current) {
             container.scrollTop = container.scrollHeight;
         }
     }, [messages]);
 
     return (
-        <div ref={containerRef} role="log" aria-label="Conversation" className="flex-1 overflow-y-auto p-4">
+        <div ref={containerRef} onScroll={handleScroll} role="log" aria-label="Conversation" className="flex-1 overflow-y-auto p-4">
             {messages.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
                     <h3 className="font-serif text-xl font-medium uppercase ">
