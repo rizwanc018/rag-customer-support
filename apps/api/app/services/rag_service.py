@@ -8,7 +8,7 @@ from app.exceptions.rag import RAGTimeoutError
 from app.llm.history import trim_conversation_history
 from app.llm.schemas.conversation_history import ConversationMessage
 from app.llm.schemas.query_understanding import QueryUnderstanding
-from app.llm.schemas.rag_response import RAGResponse, RAGSource
+from app.llm.schemas.rag_response import RAGProduct, RAGResponse, RAGSource
 from app.retrieval.context_builder import build_context
 from app.retrieval.price_utils import rupees_to_paise
 from app.retrieval.retrieval_service import RetrievalService
@@ -18,6 +18,7 @@ from app.services.query_understanding_service import QueryUnderstandingService
 from supabase import AsyncClient
 
 StatusCallback = Callable[[dict[str, Any]], Awaitable[None]]
+ProductCallback = Callable[[RAGProduct], Awaitable[None]]
 
 
 async def _emit_status(
@@ -165,6 +166,7 @@ class RAGService:
         conversation_history: Sequence[ConversationMessage] = (),
         on_token: Callable[[str], Awaitable[None]] | None = None,
         on_status: StatusCallback | None = None,
+        on_product: ProductCallback | None = None,
     ) -> RAGResponse:
 
         await _emit_status(on_status, "understanding", "started")
@@ -274,6 +276,7 @@ class RAGService:
             context=context,
             conversation_history=conversation_history,
             on_token=on_token,
+            on_product=on_product,
         )
 
     async def _generate_grounded_answer(
@@ -284,9 +287,25 @@ class RAGService:
         *,
         conversation_history: Sequence[ConversationMessage] = (),
         on_token: Callable[[str], Awaitable[None]] | None = None,
+        on_product: ProductCallback | None = None,
     ) -> RAGResponse:
 
         allowed_references = [source["reference"] for source in context["sources"]]
+        product_cards: Mapping[str, Mapping[str, Any]] = context.get("products", {})
+        streamed_product_ids: set[str] = set()
+
+        async def on_reference(reference: str) -> None:
+            """Send a product's card as soon as the model cites it."""
+
+            card = product_cards.get(reference)
+            if on_product is None or card is None:
+                return
+
+            if str(card["id"]) in streamed_product_ids:
+                return
+
+            streamed_product_ids.add(str(card["id"]))
+            await on_product(RAGProduct.model_validate(card))
 
         with mlflow.start_span(
             name="answer_generation",
@@ -312,6 +331,7 @@ class RAGService:
                 allowed_references=allowed_references,
                 conversation_history=conversation_history,
                 on_token=on_token,
+                on_reference=on_reference if on_product is not None else None,
             )
             span.set_outputs(generated_answer.model_dump(mode="json"))
 
@@ -337,6 +357,9 @@ class RAGService:
             intent=understanding.intent,
             answer=generated_answer.answer,
             sources=sources,
+            products=self._cited_products(
+                generated_answer.source_references, product_cards
+            ),
             needs_human_handoff=generated_answer.needs_human_handoff,
             handoff_reason=generated_answer.handoff_reason,
         )
@@ -349,6 +372,7 @@ class RAGService:
         conversation_history: Sequence[ConversationMessage] = (),
         on_token: Callable[[str], Awaitable[None]] | None = None,
         on_status: StatusCallback | None = None,
+        on_product: ProductCallback | None = None,
     ) -> RAGResponse:
 
         with mlflow.start_span(
@@ -378,6 +402,7 @@ class RAGService:
                         conversation_history=history,
                         on_token=on_token,
                         on_status=on_status,
+                        on_product=on_product,
                     )
 
                     span.set_outputs(response.model_dump(mode="json"))
@@ -399,3 +424,20 @@ class RAGService:
                 raise RAGTimeoutError(
                     "RAG pipeline exceeded its processing deadline."
                 ) from exc
+
+    @staticmethod
+    def _cited_products(
+        references: Sequence[str],
+        product_cards: Mapping[str, Mapping[str, Any]],
+    ) -> list[RAGProduct]:
+        """Cards for the cited products, one per product, in the order the model
+        cited them: the same order the cards were streamed in."""
+
+        products: dict[str, RAGProduct] = {}
+
+        for reference in references:
+            card = product_cards.get(reference)
+            if card is not None and str(card["id"]) not in products:
+                products[str(card["id"])] = RAGProduct.model_validate(card)
+
+        return list(products.values())

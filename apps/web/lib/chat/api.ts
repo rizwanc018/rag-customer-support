@@ -1,5 +1,6 @@
 import type {
     ChatMessage,
+    ChatProduct,
     ConversationResponse,
     CreateMessageResponse,
     StatusEvent,
@@ -80,6 +81,7 @@ export const streamCustomerMessage = async (
     content: string,
     onToken: (token: string) => void,
     onStatus?: (status: StatusEvent) => void,
+    onProduct?: (product: ChatProduct) => void,
 ): Promise<CreateMessageResponse> => {
     const response = await fetch(
         `/api/v1/chat/conversations/${encodeURIComponent(conversationId)}/messages?stream=true`,
@@ -143,6 +145,8 @@ export const streamCustomerMessage = async (
                     onToken(data.text);
                 } else if (eventType === "status") {
                     onStatus?.(data as StatusEvent);
+                } else if (eventType === "product") {
+                    onProduct?.(data.product as ChatProduct);
                 } else if (eventType === "message_complete") {
                     return data as CreateMessageResponse;
                 } else if (eventType === "error") {

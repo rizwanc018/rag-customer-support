@@ -257,6 +257,21 @@ export const useChatMessages = ({
                     });
                 },
                 handleStatus,
+                (product) => {
+                    // Each card arrives as soon as the model cites the product.
+                    setMessages((previous) =>
+                        previous.map((message) =>
+                            message.id === temporaryAssistantId &&
+                            !message.products?.some((existing) => existing.id === product.id)
+                                ? {
+                                      ...message,
+                                      products: [...(message.products ?? []), product],
+                                      animateProducts: true,
+                                  }
+                                : message,
+                        ),
+                    );
+                },
             );
         },
         [conversationStatus, handleStatus, resetStatus],
@@ -308,6 +323,7 @@ export const useChatMessages = ({
                                     ...(result.assistant_message ?? message),
                                     delivery_status: "sent",
                                     clientKey: temporaryAssistantId,
+                                    animateProducts: true,
                                 }
                               : message,
                     );
@@ -318,6 +334,7 @@ export const useChatMessages = ({
                         updatedMessages.push({
                             ...result.assistant_message,
                             delivery_status: "sent",
+                            animateProducts: true,
                         });
                     }
 
@@ -399,6 +416,7 @@ export const useChatMessages = ({
                                     ...(result.assistant_message ?? message),
                                     delivery_status: "sent",
                                     clientKey: temporaryAssistantId,
+                                    animateProducts: true,
                                 }
                               : message,
                     );
@@ -409,6 +427,7 @@ export const useChatMessages = ({
                         updatedMessages.push({
                             ...result.assistant_message,
                             delivery_status: "sent",
+                            animateProducts: true,
                         });
                     }
 

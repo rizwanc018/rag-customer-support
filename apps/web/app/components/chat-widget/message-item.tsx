@@ -1,5 +1,37 @@
-import type { ChatMessageView } from "@/lib/chat/types";
+import type { ChatMessageView, ChatProduct } from "@/lib/chat/types";
+import { formatPrice } from "@/lib/products";
 import ReactMarkdown from "react-markdown";
+import { ProductIcon } from "../product-icon";
+
+const CARD_REVEAL_DELAY_MS = 150;
+
+function ProductCard({
+    product,
+    revealDelayMs,
+}: {
+    product: ChatProduct;
+    /** Delay before the card appears; undefined shows it immediately, without animation. */
+    revealDelayMs?: number;
+}) {
+    return (
+        <li
+            style={revealDelayMs === undefined ? undefined : { animationDelay: `${revealDelayMs}ms` }}
+            className={`flex w-32 flex-col overflow-hidden rounded-sm border border-stone-200 bg-white ${
+                revealDelayMs === undefined ? "" : "product-card-in"
+            }`}
+        >
+            <div className="flex h-24 w-full items-center justify-center bg-stone-100 text-4xl">
+                <ProductIcon name={product.name} category={product.category} fill />
+            </div>
+            <div className="px-2 py-1.5">
+                <p className="line-clamp-2 text-xs font-medium leading-snug text-stone-900">{product.name}</p>
+                <p className="mt-0.5 text-xs text-stone-600">
+                    {formatPrice(product.price_paise, product.currency)}
+                </p>
+            </div>
+        </li>
+    );
+}
 
 interface MessageItemProps {
     message: ChatMessageView;
@@ -78,6 +110,20 @@ export function MessageItem({ message, onRetry, retryDisabled, isStreaming = fal
                     </div>
                 ) : (
                     <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                )}
+
+                {isAssistant && message.products && message.products.length > 0 && (
+                    <ul className="mt-2 flex flex-wrap gap-2">
+                        {message.products.map((product, index) => (
+                            <ProductCard
+                                key={product.id}
+                                product={product}
+                                revealDelayMs={
+                                    message.animateProducts ? index * CARD_REVEAL_DELAY_MS : undefined
+                                }
+                            />
+                        ))}
+                    </ul>
                 )}
 
                 {isCustomer && (
