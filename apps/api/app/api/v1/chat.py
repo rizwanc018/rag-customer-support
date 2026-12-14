@@ -18,6 +18,7 @@ from app.exceptions.conversation import (
     ConversationNotAcceptingMessagesError,
     ConversationNotFoundError,
 )
+from app.llm.schemas.rag_response import RAGProduct
 from app.schema.chat import CreateSessionResponse
 from app.schema.message import (
     CreateMessageRequest,
@@ -114,6 +115,9 @@ async def stream_customer_message(
     async def on_status(payload: dict) -> None:
         await queue.put(("status", payload))
 
+    async def on_product(product: RAGProduct) -> None:
+        await queue.put(("product", {"product": product.model_dump(mode="json")}))
+
     async def process_message() -> None:
         try:
             result = await service.create_customer_message(
@@ -122,6 +126,7 @@ async def stream_customer_message(
                 content=content,
                 on_token=on_token,
                 on_status=on_status,
+                on_product=on_product,
             )
 
             response = CreateMessageResponse.model_validate(result.model_dump())

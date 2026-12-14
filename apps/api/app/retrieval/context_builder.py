@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 import httpx
@@ -37,6 +38,32 @@ async def filter_active_products(
     ]
 
 
+_PRODUCT_NAME_PATTERN = re.compile(r"^Product:\s*(.+?)\s*$", re.MULTILINE)
+_PRODUCT_CURRENCY = "INR"
+
+
+def extract_product_card(result: dict[str, Any]) -> dict[str, Any] | None:
+    """Card details for a product result, read from the indexed row itself.
+
+    The name is the first line written by `build_product_text`; category and
+    price are index columns. Returns None if the row lacks a name or price.
+    """
+
+    name_match = _PRODUCT_NAME_PATTERN.search(result["text"])
+    price_paise = result.get("price_paise")
+
+    if name_match is None or price_paise is None:
+        return None
+
+    return {
+        "id": result["source_id"],
+        "name": name_match.group(1),
+        "category": result.get("category"),
+        "price_paise": price_paise,
+        "currency": _PRODUCT_CURRENCY,
+    }
+
+
 async def build_context(
     retrieval_results: list[dict[str, Any]],
     supabase: AsyncClient,
@@ -50,6 +77,7 @@ async def build_context(
 
     context_blocks = []
     sources = []
+    products: dict[str, dict[str, Any]] = {}
 
     for index, result in enumerate(active_results, start=1):
         reference = f"S{index}"
@@ -66,6 +94,11 @@ async def build_context(
             f"[{reference}] {result['source_type'].upper()}\n{content}"
         )
 
+        if result["source_type"] == "product":
+            card = extract_product_card(result)
+            if card is not None:
+                products[reference] = card
+
         sources.append(
             {
                 "reference": reference,
@@ -81,4 +114,5 @@ async def build_context(
     return {
         "context_text": "\n\n".join(context_blocks),
         "sources": sources,
+        "products": products,
     }

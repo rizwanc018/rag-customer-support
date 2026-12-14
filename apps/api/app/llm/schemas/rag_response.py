@@ -16,12 +16,26 @@ class RAGSource(BaseModel):
     rerank_score: float | None = None
 
 
+class RAGProduct(BaseModel):
+    """Snapshot of a product the answer relied on, shown as a card in the chat."""
+
+    id: UUID
+    name: str
+    category: str | None = None
+    price_paise: int
+    currency: str = "INR"
+
+
 class RAGResponse(BaseModel):
     intent: QueryIntent
 
     answer: str = Field(min_length=1)
 
     sources: list[RAGSource] = Field(
+        default_factory=list,
+    )
+
+    products: list[RAGProduct] = Field(
         default_factory=list,
     )
 

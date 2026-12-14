@@ -144,7 +144,15 @@ class AnswerGenerationService:
         *,
         conversation_history: Sequence[ConversationMessage] = (),
         on_token: Callable[[str], Awaitable[None]] | None = None,
+        on_reference: Callable[[str], Awaitable[None]] | None = None,
     ) -> AnswerGeneration:
+        """Generate a grounded answer.
+
+        When streaming (`on_token` given), `on_reference` is called once for each
+        source reference as soon as the model has written it, before the response
+        completes. References that are not allowed are not reported; the final
+        validation rejects them.
+        """
 
         if not customer_message.strip():
             raise ValueError("Customer message cannot be empty")
@@ -176,6 +184,7 @@ class AnswerGenerationService:
                 )
             else:
                 streamed_answer = ""
+                streamed_references: list[str] = []
 
                 async with self.openai_client.responses.stream(
                     model=self.model,
@@ -199,16 +208,26 @@ class AnswerGenerationService:
                             continue
 
                         answer = partial.get("answer")
-                        if not isinstance(answer, str):
+                        if isinstance(answer, str) and answer.startswith(
+                            streamed_answer
+                        ):
+                            delta = answer[len(streamed_answer) :]
+                            if delta:
+                                await on_token(delta)
+                                streamed_answer = answer
+
+                        # source_references follows the answer in the schema, so
+                        # it only appears once the answer text is complete.
+                        if on_reference is None or "source_references" not in partial:
                             continue
 
-                        if not answer.startswith(streamed_answer):
-                            continue
-
-                        delta = answer[len(streamed_answer) :]
-                        if delta:
-                            await on_token(delta)
-                            streamed_answer = answer
+                        for reference in self._new_complete_references(
+                            event.snapshot,
+                            streamed_references,
+                            allowed_references,
+                        ):
+                            streamed_references.append(reference)
+                            await on_reference(reference)
 
                     response = await stream.get_final_response()
 
@@ -234,6 +253,39 @@ class AnswerGenerationService:
         )
         record_token_usage(response)
         return result
+
+    @staticmethod
+    def _new_complete_references(
+        snapshot: str,
+        streamed_references: Sequence[str],
+        allowed_references: Sequence[str],
+    ) -> list[str]:
+        """Allowed references in the partial output that were not reported yet.
+
+        Parsed with `allow_partial=True`, which drops a half-written trailing
+        string, so "S1" is never reported while the model is still writing "S10".
+        """
+
+        try:
+            partial = from_json(snapshot, allow_partial=True)
+        except ValueError:
+            return []
+
+        references = partial.get("source_references") if isinstance(partial, dict) else None
+        if not isinstance(references, list):
+            return []
+
+        new_references: list[str] = []
+        for reference in references:
+            if (
+                isinstance(reference, str)
+                and reference in allowed_references
+                and reference not in streamed_references
+                and reference not in new_references
+            ):
+                new_references.append(reference)
+
+        return new_references
 
     @staticmethod
     def _validate_source_references(

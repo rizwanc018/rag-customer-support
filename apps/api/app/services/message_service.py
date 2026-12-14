@@ -17,7 +17,7 @@ from app.llm.history import build_conversation_history
 from app.llm.schemas.conversation_history import ConversationMessage
 from app.schema.message_result import CreateMessageResult
 from app.services.rag_fallback_services import get_rag_fallback_message
-from app.services.rag_service import RAGService, StatusCallback
+from app.services.rag_service import ProductCallback, RAGService, StatusCallback
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +64,7 @@ class MessageService:
         *,
         on_token: Callable[[str], Awaitable[None]] | None = None,
         on_status: StatusCallback | None = None,
+        on_product: ProductCallback | None = None,
     ) -> CreateMessageResult:
         conversation = await self.conversation_repository.get_by_id_for_visitor(
             conversation_id=conversation_id, visitor_session_id=visitor_session_id
@@ -110,6 +111,7 @@ class MessageService:
                 conversation_history=history,
                 on_token=on_token,
                 on_status=on_status,
+                on_product=on_product,
             )
 
             assistant_content = rag_response.answer
@@ -122,6 +124,10 @@ class MessageService:
                     "sources": [
                         source.model_dump(mode="json")
                         for source in rag_response.sources
+                    ],
+                    "products": [
+                        product.model_dump(mode="json")
+                        for product in rag_response.products
                     ],
                     "needs_human_handoff": (rag_response.needs_human_handoff),
                     "handoff_reason": rag_response.handoff_reason,
