@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -5,11 +6,14 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from postgrest.exceptions import APIError
+from redis import RedisError
 
 from app.api.v1.agents import router as agent_router
 from app.api.v1.chat import router as chat_router
 from app.config import settings
 from app.db.lancedb_client import create_lancedb_connection, open_knowledge_table
+from app.db.redis_client import create_redis_client
+from app.db.semantic_cache_index import ensure_semantic_cache_index
 from app.db.supabase import create_supabase_client
 from app.dependencies import get_supabase
 from app.ingestion.embedding_service import EmbeddingService
@@ -22,12 +26,15 @@ from app.services.query_understanding_service import QueryUnderstandingService
 from app.services.rag_service import RAGService
 from supabase import AsyncClient
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     supabase = None
     lancedb = None
     openai_client = None
+    redis_client = None
 
     try:
         configure_mlflow()
@@ -73,8 +80,19 @@ async def lifespan(app: FastAPI):
         )
         app.state.rag_service = rag_service
 
+        redis_client = create_redis_client()
+        app.state.redis_client = redis_client
+
+        try:
+            await ensure_semantic_cache_index(redis_client)
+        except RedisError:
+            logger.exception("Semantic cache index initialization failed")
+
         yield
     finally:
+        if redis_client is not None:
+            await redis_client.aclose()
+
         if supabase is not None:
             await supabase.remove_all_channels()
             await supabase.postgrest.aclose()
