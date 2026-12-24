@@ -91,3 +91,11 @@ class SemanticCacheService:
             return None
 
         return RAGResponse.model_validate_json(document.response)
+
+    async def invalidate_all(self) -> int:
+        deleted = 0
+
+        async for key in self.redis.scan_iter(match=f"{KEY_PREFIX}*"):
+            deleted += await self.redis.unlink(key)
+
+        return deleted

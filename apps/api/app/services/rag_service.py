@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
@@ -15,8 +16,12 @@ from app.retrieval.retrieval_service import RetrievalService
 from app.services.answer_generation_service import AnswerGenerationService
 from app.services.query_understanding_service import QueryUnderstandingService
 from app.services.semantic_cache_service import SemanticCacheService
+from pydantic import ValidationError
+from redis.exceptions import RedisError
 
 from supabase import AsyncClient
+
+logger = logging.getLogger(__name__)
 
 StatusCallback = Callable[[dict[str, Any]], Awaitable[None]]
 ProductCallback = Callable[[RAGProduct], Awaitable[None]]
@@ -240,6 +245,29 @@ class RAGService:
                 ),
             )
 
+        cache = self.semantic_cache_service
+        search_query = understanding.search_query
+
+        if (
+            cache is not None
+            and search_query
+            and self._can_use_cache(understanding, conversation_history)
+        ):
+            try:
+                cached_response = await cache.lookup(
+                    query=search_query,
+                    intent=understanding.intent,
+                    distance_threshold=settings.SEMANTIC_CACHE_DISTANCE_THRESHOLD,
+                )
+            except (RedisError, ValidationError):
+                logger.exception("Semantic cache lookup failed")
+                cached_response = None
+
+            if cached_response is not None:
+                if on_token is not None:
+                    await on_token(cached_response.answer)
+                return cached_response
+
         await _emit_status(on_status, "retrieving", "started")
 
         if understanding.intent == "product_search":
@@ -273,7 +301,7 @@ class RAGService:
 
         await _emit_status(on_status, "generating", "started")
 
-        return await self._generate_grounded_answer(
+        response = await self._generate_grounded_answer(
             customer_message=customer_message,
             understanding=understanding,
             context=context,
@@ -281,6 +309,19 @@ class RAGService:
             on_token=on_token,
             on_product=on_product,
         )
+
+        if (
+            cache is not None
+            and search_query
+            and self._can_use_cache(understanding, conversation_history)
+            and self._can_store_response(response)
+        ):
+            try:
+                await cache.store(query=search_query, response=response)
+            except RedisError:
+                logger.exception("Semantic cache storage failed")
+
+        return response
 
     async def _generate_grounded_answer(
         self,
@@ -365,6 +406,27 @@ class RAGService:
             ),
             needs_human_handoff=generated_answer.needs_human_handoff,
             handoff_reason=generated_answer.handoff_reason,
+        )
+
+    def _can_use_cache(
+        self,
+        understanding: QueryUnderstanding,
+        conversation_history: Sequence[ConversationMessage],
+    ) -> bool:
+        return (
+            self.semantic_cache_service is not None
+            and understanding.intent == "faq"
+            and bool(understanding.search_query)
+            and not conversation_history
+        )
+
+    def _can_store_response(self, response: RAGResponse) -> bool:
+        return (
+            response.intent == "faq"
+            and not response.needs_human_handoff
+            and bool(response.sources)
+            and all(source.source_type == "faq" for source in response.sources)
+            and not response.products
         )
 
     async def process_message(

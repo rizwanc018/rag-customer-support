@@ -24,6 +24,7 @@ from app.retrieval.retrieval_service import RetrievalService
 from app.services.answer_generation_service import AnswerGenerationService
 from app.services.query_understanding_service import QueryUnderstandingService
 from app.services.rag_service import RAGService
+from app.services.semantic_cache_service import SemanticCacheService
 from supabase import AsyncClient
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI):
     lancedb = None
     openai_client = None
     redis_client = None
+    semantic_cache_service = None
 
     try:
         configure_mlflow()
@@ -72,21 +74,30 @@ async def lifespan(app: FastAPI):
 
         answer_generation_service = AnswerGenerationService(openai_client=openai_client)
 
-        rag_service = RAGService(
-            retrieval_service=retrieval_service,
-            supabase=supabase,
-            query_understanding_service=query_understanding_service,
-            answer_generation_service=answer_generation_service,
-        )
-        app.state.rag_service = rag_service
-
         redis_client = create_redis_client()
         app.state.redis_client = redis_client
 
         try:
             await ensure_semantic_cache_index(redis_client)
+
+            semantic_cache_service = SemanticCacheService(
+                redis=redis_client,
+                embedding_service=embedding_service,
+                ttl_seconds=settings.SEMANTIC_CACHE_TTL_SECONDS,
+            )
         except RedisError:
-            logger.exception("Semantic cache index initialization failed")
+            logger.exception("Semantic cache initialization failed")
+
+        app.state.semantic_cache_service = semantic_cache_service
+
+        rag_service = RAGService(
+            retrieval_service=retrieval_service,
+            supabase=supabase,
+            query_understanding_service=query_understanding_service,
+            answer_generation_service=answer_generation_service,
+            semantic_cache_service=semantic_cache_service,
+        )
+        app.state.rag_service = rag_service
 
         yield
     finally:
