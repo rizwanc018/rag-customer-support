@@ -61,6 +61,12 @@ class Settings(BaseSettings):
         gt=0,
     )
 
+    SEMANTIC_CACHE_DISTANCE_THRESHOLD: float = Field(
+        default=0.2,
+        ge=0.0,
+        le=2.0,
+    )
+
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,
         env_file_encoding="utf-8",

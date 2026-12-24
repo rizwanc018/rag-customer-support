@@ -14,6 +14,7 @@ from app.retrieval.price_utils import rupees_to_paise
 from app.retrieval.retrieval_service import RetrievalService
 from app.services.answer_generation_service import AnswerGenerationService
 from app.services.query_understanding_service import QueryUnderstandingService
+from app.services.semantic_cache_service import SemanticCacheService
 
 from supabase import AsyncClient
 
@@ -40,11 +41,13 @@ class RAGService:
         supabase: AsyncClient,
         query_understanding_service: QueryUnderstandingService,
         answer_generation_service: AnswerGenerationService,
+        semantic_cache_service: SemanticCacheService | None = None,
     ) -> None:
         self.retrieval_service = retrieval_service
         self.supabase = supabase
         self.query_understanding_service = query_understanding_service
         self.answer_generation_service = answer_generation_service
+        self.semantic_cache_service = semantic_cache_service
 
     async def retrieve_context(
         self,
