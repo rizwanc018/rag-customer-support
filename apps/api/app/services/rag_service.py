@@ -248,30 +248,38 @@ class RAGService:
         cache = self.semantic_cache_service
         search_query = understanding.search_query
         cache_version: str | None = None
+        cached_response: RAGResponse | None = None
 
-        if (
-            cache is not None
-            and search_query
-            and self._can_use_cache(understanding, conversation_history)
-        ):
-            try:
-                cache_version = await cache.get_version()
+        with mlflow.start_span(name="semantic_cache_lookup", span_type="CHAIN") as span:
+            if (
+                cache is not None
+                and search_query
+                and self._can_use_cache(understanding, conversation_history)
+            ):
+                try:
+                    cache_version = await cache.get_version()
 
-                cached_response = await cache.lookup(
-                    query=search_query,
-                    intent=understanding.intent,
-                    version=cache_version,
-                    distance_threshold=settings.SEMANTIC_CACHE_DISTANCE_THRESHOLD,
-                )
-            except (RedisError, ValidationError):
-                logger.exception("Semantic cache lookup failed")
-                cache_version = None
-                cached_response = None
+                    cached_response = await cache.lookup(
+                        query=search_query,
+                        intent=understanding.intent,
+                        version=cache_version,
+                        distance_threshold=settings.SEMANTIC_CACHE_DISTANCE_THRESHOLD,
+                    )
+                    span.set_attribute(
+                        "cache_status", "hit" if cached_response is not None else "miss"
+                    )
+                except (RedisError, ValidationError):
+                    logger.exception("Semantic cache lookup failed")
+                    cache_version = None
+                    cached_response = None
+                    span.set_attribute("cache_status", "error")
+            else:
+                span.set_attribute("cache_status", "bypass")
 
-            if cached_response is not None:
-                if on_token is not None:
-                    await on_token(cached_response.answer)
-                return cached_response
+        if cached_response is not None:
+            if on_token is not None:
+                await on_token(cached_response.answer)
+            return cached_response
 
         await _emit_status(on_status, "retrieving", "started")
 
@@ -315,19 +323,27 @@ class RAGService:
             on_product=on_product,
         )
 
-        if (
-            cache is not None
-            and search_query
-            and cache_version is not None
-            and self._can_use_cache(understanding, conversation_history)
-            and self._can_store_response(response)
-        ):
-            try:
-                await cache.store(
-                    query=search_query, response=response, version=cache_version
-                )
-            except RedisError:
-                logger.exception("Semantic cache storage failed")
+        with mlflow.start_span(name="semantic_cache_store", span_type="CHAIN") as span:
+            if (
+                cache is not None
+                and search_query
+                and cache_version is not None
+                and self._can_use_cache(understanding, conversation_history)
+                and self._can_store_response(response)
+            ):
+                try:
+                    key = await cache.store(
+                        query=search_query,
+                        response=response,
+                        version=cache_version,
+                    )
+                    span.set_attribute(
+                        "store_status", "stored" if key is not None else "rejected"
+                    )
+                except RedisError:
+                    logger.exception("Semantic cache storage failed")
+            else:
+                span.set_attribute("store_status", "skipped")
 
         return response
 

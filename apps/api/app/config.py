@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     )
 
     SEMANTIC_CACHE_DISTANCE_THRESHOLD: float = Field(
-        default=0.2,
+        default=0.09,
         ge=0.0,
         le=2.0,
     )

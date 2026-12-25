@@ -108,7 +108,6 @@ class SemanticCacheService:
 
         document = results.docs[0]
         distance = float(document.distance)
-        print(f"Cosine distance: {distance:.4f}")
 
         if distance > distance_threshold:
             return None
