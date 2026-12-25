@@ -29,6 +29,7 @@ async def ensure_semantic_cache_index(redis: Redis) -> None:
 
     schema = (
         TagField("intent"),
+        TagField("version"),
         VectorField(
             "embedding",
             "FLAT",

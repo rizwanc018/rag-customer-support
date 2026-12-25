@@ -247,6 +247,7 @@ class RAGService:
 
         cache = self.semantic_cache_service
         search_query = understanding.search_query
+        cache_version: str | None = None
 
         if (
             cache is not None
@@ -254,13 +255,17 @@ class RAGService:
             and self._can_use_cache(understanding, conversation_history)
         ):
             try:
+                cache_version = await cache.get_version()
+
                 cached_response = await cache.lookup(
                     query=search_query,
                     intent=understanding.intent,
+                    version=cache_version,
                     distance_threshold=settings.SEMANTIC_CACHE_DISTANCE_THRESHOLD,
                 )
             except (RedisError, ValidationError):
                 logger.exception("Semantic cache lookup failed")
+                cache_version = None
                 cached_response = None
 
             if cached_response is not None:
@@ -313,11 +318,14 @@ class RAGService:
         if (
             cache is not None
             and search_query
+            and cache_version is not None
             and self._can_use_cache(understanding, conversation_history)
             and self._can_store_response(response)
         ):
             try:
-                await cache.store(query=search_query, response=response)
+                await cache.store(
+                    query=search_query, response=response, version=cache_version
+                )
             except RedisError:
                 logger.exception("Semantic cache storage failed")
 

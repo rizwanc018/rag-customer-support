@@ -117,9 +117,10 @@ class KnowledgeSyncProcessor:
             raise PermanentKnowledgeSyncError(f"Unsupported operation: {operation}")
 
         if source_type == "faq" and self.semantic_cache_service is not None:
-            deleted = await self.semantic_cache_service.invalidate_all()
+            version = await self.semantic_cache_service.rotate_version()
+            # deleted = await self.semantic_cache_service.invalidate_all()
 
-            logger.info("Semantic cache invalidated: deleted=%s", deleted)
+            logger.info("Semantic cache invalidated: deleted=%s", version)
 
         updated = await mark_indexed(
             self.supabase,
