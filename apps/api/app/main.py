@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -5,11 +6,14 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from postgrest.exceptions import APIError
+from redis import RedisError
 
 from app.api.v1.agents import router as agent_router
 from app.api.v1.chat import router as chat_router
 from app.config import settings
 from app.db.lancedb_client import create_lancedb_connection, open_knowledge_table
+from app.db.redis_client import create_redis_client
+from app.db.semantic_cache_index import ensure_semantic_cache_index
 from app.db.supabase import create_supabase_client
 from app.dependencies import get_supabase
 from app.ingestion.embedding_service import EmbeddingService
@@ -20,7 +24,10 @@ from app.retrieval.retrieval_service import RetrievalService
 from app.services.answer_generation_service import AnswerGenerationService
 from app.services.query_understanding_service import QueryUnderstandingService
 from app.services.rag_service import RAGService
+from app.services.semantic_cache_service import SemanticCacheService
 from supabase import AsyncClient
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -28,6 +35,8 @@ async def lifespan(app: FastAPI):
     supabase = None
     lancedb = None
     openai_client = None
+    redis_client = None
+    semantic_cache_service = None
 
     try:
         configure_mlflow()
@@ -65,16 +74,36 @@ async def lifespan(app: FastAPI):
 
         answer_generation_service = AnswerGenerationService(openai_client=openai_client)
 
+        redis_client = create_redis_client()
+        app.state.redis_client = redis_client
+
+        try:
+            await ensure_semantic_cache_index(redis_client)
+
+            semantic_cache_service = SemanticCacheService(
+                redis=redis_client,
+                embedding_service=embedding_service,
+                ttl_seconds=settings.SEMANTIC_CACHE_TTL_SECONDS,
+            )
+        except RedisError:
+            logger.exception("Semantic cache initialization failed")
+
+        app.state.semantic_cache_service = semantic_cache_service
+
         rag_service = RAGService(
             retrieval_service=retrieval_service,
             supabase=supabase,
             query_understanding_service=query_understanding_service,
             answer_generation_service=answer_generation_service,
+            semantic_cache_service=semantic_cache_service,
         )
         app.state.rag_service = rag_service
 
         yield
     finally:
+        if redis_client is not None:
+            await redis_client.aclose()
+
         if supabase is not None:
             await supabase.remove_all_channels()
             await supabase.postgrest.aclose()

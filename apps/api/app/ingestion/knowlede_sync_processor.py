@@ -15,6 +15,7 @@ from app.ingestion.knowledge_sync_repository import (
     mark_indexed,
     recover_stale_jobs,
 )
+from app.services.semantic_cache_service import SemanticCacheService
 from supabase import AsyncClient
 
 logger = logging.getLogger(__name__)
@@ -26,10 +27,12 @@ class KnowledgeSyncProcessor:
         supabase: AsyncClient,
         knowledge_table: Any,
         embedding_service: Any,
+        semantic_cache_service: SemanticCacheService | None = None,
     ):
         self.supabase = supabase
         self.knowledge_table = knowledge_table
         self.embedding_service = embedding_service
+        self.semantic_cache_service = semantic_cache_service
 
     async def run_once(self, batch_size: int = 10) -> int:
         recovered = await recover_stale_jobs(self.supabase)
@@ -112,6 +115,12 @@ class KnowledgeSyncProcessor:
 
         else:
             raise PermanentKnowledgeSyncError(f"Unsupported operation: {operation}")
+
+        if source_type == "faq" and self.semantic_cache_service is not None:
+            version = await self.semantic_cache_service.rotate_version()
+            # deleted = await self.semantic_cache_service.invalidate_all()
+
+            logger.info("Semantic cache invalidated: deleted=%s", version)
 
         updated = await mark_indexed(
             self.supabase,

@@ -52,6 +52,21 @@ class Settings(BaseSettings):
 
     RERANK_SCORE_THRESHOLD: float = -2.0
 
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    SEMANTIC_CACHE_ENABLED: bool = False
+
+    SEMANTIC_CACHE_TTL_SECONDS: int = Field(
+        default=3600,
+        gt=0,
+    )
+
+    SEMANTIC_CACHE_DISTANCE_THRESHOLD: float = Field(
+        default=0.09,
+        ge=0.0,
+        le=2.0,
+    )
+
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,
         env_file_encoding="utf-8",
