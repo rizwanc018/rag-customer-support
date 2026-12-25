@@ -1,4 +1,3 @@
-# apps/api/app/services/semantic_cache_service.py
 import asyncio
 from typing import cast
 from uuid import uuid4
@@ -24,7 +23,7 @@ class SemanticCacheService:
         self.embedding_service = embedding_service
         self.ttl_seconds = ttl_seconds
 
-    async def _embed(self, query: str) -> bytes:
+    async def embed_query(self, query: str) -> bytes:
         embeddings = await asyncio.to_thread(
             self.embedding_service.embed_documents,
             [query],
@@ -36,9 +35,16 @@ class SemanticCacheService:
         ).tobytes()
 
     async def store(
-        self, query: str, response: RAGResponse, version: str
+        self,
+        query: str,
+        response: RAGResponse,
+        version: str,
+        *,
+        embedding: bytes | None = None,
     ) -> str | None:
-        embedding = await self._embed(query)
+
+        if embedding is None:
+            embedding = await self.embed_query(query)
 
         key = f"{KEY_PREFIX}{uuid4()}"
 
@@ -80,8 +86,11 @@ class SemanticCacheService:
         intent: QueryIntent,
         version: str,
         distance_threshold: float = 0.1,
+        *,
+        embedding: bytes | None = None,
     ) -> RAGResponse | None:
-        embedding = await self._embed(query)
+        if embedding is None:
+            embedding = await self.embed_query(query)
 
         search_query = (
             Query(

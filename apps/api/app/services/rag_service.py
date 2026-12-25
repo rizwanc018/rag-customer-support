@@ -249,6 +249,7 @@ class RAGService:
         search_query = understanding.search_query
         cache_version: str | None = None
         cached_response: RAGResponse | None = None
+        cache_embedding: bytes | None = None
 
         with mlflow.start_span(name="semantic_cache_lookup", span_type="CHAIN") as span:
             if (
@@ -258,12 +259,14 @@ class RAGService:
             ):
                 try:
                     cache_version = await cache.get_version()
+                    cache_embedding = await cache.embed_query(search_query)
 
                     cached_response = await cache.lookup(
                         query=search_query,
                         intent=understanding.intent,
                         version=cache_version,
                         distance_threshold=settings.SEMANTIC_CACHE_DISTANCE_THRESHOLD,
+                        embedding=cache_embedding,
                     )
                     span.set_attribute(
                         "cache_status", "hit" if cached_response is not None else "miss"
@@ -336,6 +339,7 @@ class RAGService:
                         query=search_query,
                         response=response,
                         version=cache_version,
+                        embedding=cache_embedding,
                     )
                     span.set_attribute(
                         "store_status", "stored" if key is not None else "rejected"
